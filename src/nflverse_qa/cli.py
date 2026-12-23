@@ -209,6 +209,10 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     _log(args.verbose or args.command in ("build", "refresh"))
+    if args.command not in ("build", "refresh") and not config.DB_PATH.exists():
+        print(f"No database at {config.DB_PATH}. Run `uv run nflverse-qa build` first.",
+              file=sys.stderr)
+        return 2
     return args.func(args)
 
 

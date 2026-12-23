@@ -1,7 +1,8 @@
 [project]
 name = "nflverse-qa"
 version = "0.1.0"
-description = "Add your description here"
+description = "Ask NFL questions in plain English; Claude answers from a local nflverse database"
+license = "MIT"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

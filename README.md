@@ -28,18 +28,36 @@ To change a diagram, edit and run `python3 docs/diagrams.py`.
 
 ## Quick start
 
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/), which
+installs Python 3.12 for you, and about 3 GB of free disk while it builds.
+
 ```bash
+git clone https://github.com/wadefuller/nflverse_qa
+cd nflverse_qa
 uv sync
 uv run nflverse-qa build
 ```
 
 First build downloads ~380 MB of Parquet and produces a ~1.3 GB database.
+That took about 90 seconds on a fast connection; a slower one will take longer.
 Re-running skips seasons already on disk; `--refresh` re-downloads.
 
 ## Asking from Claude (no API key)
 
-`nflverse-qa-mcp` is a local MCP server, registered as `nfl-stats` in Claude Code
-(user scope) and Claude Desktop. Just ask; Claude picks the tool.
+`nflverse-qa-mcp` is a local MCP server. Add it to
+[Claude Code](https://code.claude.com/docs) from this folder, then just ask;
+Claude picks the tool:
+
+```bash
+claude mcp add --scope user nfl-stats -- "$PWD/.venv/bin/nflverse-qa-mcp"
+```
+
+For Claude Desktop, add it to `claude_desktop_config.json` with this folder's
+full path:
+
+```json
+{"mcpServers": {"nfl-stats": {"command": "/full/path/to/nflverse_qa/.venv/bin/nflverse-qa-mcp"}}}
+```
 
 | tool | for |
 | --- | --- |
@@ -51,23 +69,32 @@ Re-running skips seasons already on disk; `--refresh` re-downloads.
 The first three use fixed query templates (`answers.py`). `toolset.py` defines
 every tool once, for both the server and the `ask` agent loop.
 
-```bash
-claude mcp add --scope user nfl-stats -- "$PWD/.venv/bin/nflverse-qa-mcp"
-claude mcp remove nfl-stats -s user
-```
+To disconnect it, run `claude mcp remove nfl-stats -s user`.
 
 ## Staying current
 
 `uv run nflverse-qa refresh` re-downloads the current season and rebuilds in
-about 30 seconds by hand, or 3 minutes at launchd's background priority. launchd runs it daily at 08:00 through `schedule/refresh.sh`,
-which first waits for `shared/busy.sh`. Log: `data/logs/refresh.log`; state:
-`.status/nflverse_qa_refresh.json` at the monorepo root.
+about 30 seconds.
 
 A build goes to a staging file and replaces the live one only if every
 integrity check, exemplar and metric passes (`warehouse.py`). A rejected build
 is kept as `data/nflverse.rejected.duckdb`. A download that is empty or more
 than 2% smaller than the file on disk is refused and the old file kept. Games
 missing upstream are a warning, not a rejection.
+
+To run it daily at 08:00 on a Mac, install the launchd job with your own path
+(it takes about 3 minutes there, at background priority):
+
+```bash
+mkdir -p data/logs
+sed "s#/Users/wadefuller/Projects/R/nflverse_qa#$PWD#g" schedule/com.wadefuller.nflverse-qa.refresh.plist \
+  > ~/Library/LaunchAgents/com.wadefuller.nflverse-qa.refresh.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.wadefuller.nflverse-qa.refresh.plist
+```
+
+The log is `data/logs/refresh.log`. Inside the author's larger project the job
+also waits for `../shared/busy.sh` and writes its state to `../.status/`; both
+are skipped when those don't exist.
 
 ```bash
 launchctl kickstart gui/$(id -u)/com.wadefuller.nflverse-qa.refresh   # run now
@@ -110,7 +137,7 @@ Season totals exist nowhere in raw nflverse — only weekly rows — so
 `player_season_stats` is doing real work, including averaging rate stats that
 must not be summed.
 
-`player_directory` + `player_aliases` (25K players, 59.7K aliases) resolve a
+`player_directory` + `player_aliases` (about 26K players, 63K aliases) resolve a
 typed name to *candidates*. Aliases are harvested from historical feeds as well
 as the current directory, which is what makes a renamed player reachable under
 the name he played under.
@@ -277,7 +304,8 @@ uv run python evals/run.py                    # all 59 questions, about a minute
 uv run python evals/run.py --only phi_third   # one question
 ```
 
-Each question goes to Claude in a fresh session that has only the `nfl-stats`
+This needs the `claude` command line tool, signed in. Each question goes to
+Claude in a fresh session that has only the `nfl-stats`
 tools. `data` checks the tool result; `answer` checks the written reply. They are
 scored separately. Runs are logged in `evals/history.csv`; full replies go to
 `evals/results/` (not committed).
