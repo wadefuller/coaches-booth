@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 import anthropic
 from anthropic import beta_tool
 
-from . import prompt, tools
+from . import prompt, tools, toolset
 
 log = logging.getLogger(__name__)
 
@@ -58,72 +58,8 @@ class Answer:
 
 
 def _build_tools(warehouse: tools.Warehouse) -> list:
-    """Wrap the warehouse operations as tools.
-
-    Defined as closures over `warehouse` so each question gets its own
-    connection and query log; schemas are generated from the signatures and
-    docstrings below, so the docstrings are the tool descriptions the model
-    reads -- they say *when* to call, not just what the tool does.
-    """
-
-    @beta_tool
-    def list_tables() -> str:
-        """List every table and view in the nflverse warehouse.
-
-        Call this when you are unsure what relations exist. Prefer the derived
-        views over the raw tables.
-        """
-        return warehouse.list_tables()
-
-    @beta_tool
-    def describe_table(name: str) -> str:
-        """Get full column detail for one relation: types, null rates, and the
-        distinct values of low-cardinality columns.
-
-        Call this before querying any relation whose columns are not already
-        listed in the system prompt -- especially `pbp`, which has 372 columns.
-        Guessing a column name wastes a turn; this does not.
-
-        Args:
-            name: Exact relation name, e.g. "pbp" or "player_season_stats".
-        """
-        return warehouse.describe_table(name)
-
-    @beta_tool
-    def resolve_player(
-        name: str, position: str | None = None, season: int | None = None
-    ) -> str:
-        """Resolve a player's name to candidate player_ids.
-
-        Call this before ANY query that filters on a player, and filter on the
-        returned player_id rather than on a name string. Names collide ("Josh
-        Allen" matches three players) and change over time. If more than one
-        candidate comes back, ask the user which they mean -- do not pick the
-        one with the most games.
-
-        Args:
-            name: Name as the user typed it. Punctuation and suffixes are handled.
-            position: Optional position filter, e.g. "QB", to disambiguate.
-            season: Optional season the player must have been active in.
-        """
-        return warehouse.resolve_player(name, position=position, season=season)
-
-    @beta_tool
-    def run_sql(query: str) -> str:
-        """Run one read-only DuckDB query and return the result as a table.
-
-        This is the only way to obtain a number. SELECT and WITH only; results
-        are capped at 200 rows, so aggregate or add a LIMIT rather than
-        selecting raw rows. An empty result is usually a filter or join-key
-        problem -- re-read the conventions before reporting it as a real
-        absence.
-
-        Args:
-            query: A single SELECT or WITH statement.
-        """
-        return warehouse.run_sql(query)
-
-    return [list_tables, describe_table, resolve_player, run_sql]
+    """The shared toolset, bound to this question's connection and query log."""
+    return [beta_tool(fn) for fn in toolset.build(lambda call: call(warehouse))]
 
 
 def ask(

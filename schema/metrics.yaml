@@ -1,0 +1,117 @@
+# What the words in a question mean.
+#
+# SQL is the easy part; "RB18" has at least three right answers depending on
+# scoring and basis. This file picks one, so the same question always gets the
+# same answer, and the answer can say which one it picked.
+#
+# Every metric is executed on each build (`verify-exemplars`) and the build is
+# rejected if one breaks. A question may override any default.
+#
+#   sql      expression over `from`; for season views, per player-season
+#   where    always applied
+#   volume, minimum  full-season minimum for rate stats; `leaders` scales it down
+#                    while a season is in progress
+
+defaults:
+  - "Season: \"this year\", \"this season\" or no season on a leaderboard = `warehouse_meta.current_season`. Never use the calendar year or max(season) of an arbitrary table."
+  - "Season type: regular season (`season_type = 'REG'`) unless playoffs are mentioned."
+  - "Fantasy scoring: **half-PPR** (`_half` columns). \"PPR\" or \"full PPR\" = `_ppr`; \"standard\" or \"non-PPR\" = `_std`. No other scoring (TE premium, 6-point passing TDs) is stored."
+  - "Fantasy finish (\"RB18\", \"finished as\", \"top 12 WR\"): rank by **total** regular-season points at the position. \"Per game\" or \"PPG\" = the `ppg_rank_*` columns."
+  - "\"N points in K straight games\": **at least N in every one** of K consecutive games played, within one regular season. Byes and missed games do not break it. If the question says \"per game\", \"average\" or \"averaged\", also report the K-game-average reading and say the two differ."
+  - "\"Last time\" / \"most recent\" = the latest qualifying week. Return everyone who qualifies that week, not one arbitrary row."
+  - "Always state the scoring, basis and `stats_through` date used. If a rank changes under another scoring, say so in one line."
+
+metrics:
+  - id: sacks
+    synonyms: [sacks, sack leader]
+    definition: Sacks made by a defender; a shared sack counts 0.5. A quarterback's sacks taken are `sacks_suffered`.
+    from: player_season_stats
+    sql: def_sacks
+  - id: sacks_taken
+    synonyms: [sacks taken, sacked, sacks allowed by a quarterback]
+    definition: Times a quarterback was sacked.
+    from: player_season_stats
+    sql: sacks_suffered
+  - id: tackles
+    synonyms: [tackles, total tackles, combined tackles]
+    definition: Solo tackles plus assisted tackles. Scorer-dependent; totals can differ from other sites.
+    from: player_season_stats
+    sql: def_tackles_solo + def_tackles_with_assist + def_tackle_assists
+  - id: defensive_interceptions
+    synonyms: [interceptions by a defender, picks]
+    definition: Passes intercepted by a defender. Interceptions thrown are `passing_interceptions`.
+    from: player_season_stats
+    sql: def_interceptions
+  - id: fantasy_points
+    synonyms: [fantasy points, fantasy scoring, points scored (fantasy context)]
+    definition: Weekly fantasy points. Offense and return TDs only; no kicking and no team defense.
+    from: fantasy_weekly
+    sql: points_half
+  - id: fantasy_finish
+    synonyms: [finished as RB18, RB18, positional finish, overall WR1]
+    definition: Rank by total regular-season points among players at the position that season.
+    from: fantasy_finishes
+    sql: rank_half
+  - id: fantasy_ppg
+    synonyms: [PPG, points per game, per-game finish]
+    definition: Points divided by games with a stat line. Ranked only for players in at least half the season's weeks.
+    from: fantasy_finishes
+    sql: ppg_half
+  - id: total_touchdowns
+    synonyms: [touchdowns, TDs scored]
+    definition: Touchdowns scored by the player (rushing, receiving, return, defensive, fumble recovery). Passing TDs are separate.
+    from: player_season_stats
+    sql: rushing_tds + receiving_tds + special_teams_tds + def_tds + fumble_recovery_tds
+  - id: scrimmage_yards
+    synonyms: [yards from scrimmage, total yards, all-purpose (excluding returns)]
+    definition: Rushing plus receiving yards.
+    from: player_season_stats
+    sql: rushing_yards + receiving_yards
+  - id: yards_per_carry
+    synonyms: [YPC, yards per rush]
+    definition: Season rushing yards over season carries, never an average of weekly averages.
+    from: player_season_stats
+    sql: rushing_yards / nullif(carries, 0)
+    volume: carries
+    minimum: 100
+  - id: yards_per_attempt
+    synonyms: [YPA]
+    definition: Passing yards over pass attempts; sacks excluded.
+    from: player_season_stats
+    sql: passing_yards / nullif(attempts, 0)
+    volume: attempts
+    minimum: 200
+  - id: completion_percentage
+    synonyms: [completion rate, completion %]
+    definition: Completions over attempts.
+    from: player_season_stats
+    sql: completions / nullif(attempts, 0)
+    volume: attempts
+    minimum: 200
+  - id: catch_rate
+    synonyms: [catch percentage]
+    definition: Receptions over targets.
+    from: player_season_stats
+    sql: receptions / nullif(targets, 0)
+    volume: targets
+    minimum: 50
+  - id: interceptions_thrown
+    synonyms: [interceptions thrown, INTs thrown, passes intercepted]
+    definition: Interceptions thrown by a passer.
+    from: player_season_stats
+    sql: passing_interceptions
+  - id: forced_fumbles
+    synonyms: [forced fumbles, fumbles forced]
+    definition: Fumbles forced by a defender.
+    from: player_season_stats
+    sql: def_fumbles_forced
+  - id: longest_field_goal
+    synonyms: [longest field goal, longest FG]
+    definition: Longest made field goal, in yards.
+    from: player_season_stats
+    sql: fg_long
+  - id: field_goals
+    synonyms: [field goals, field goals made]
+    definition: Field goals made.
+    from: player_season_stats
+    sql: fg_made

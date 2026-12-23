@@ -37,6 +37,10 @@ _TEAM_ID_COLS = {"season", "week", "team", "season_type", "game_id", "opponent_t
 _MEAN_COLS = {
     "target_share", "air_yards_share", "wopr", "racr", "pacr", "passing_cpoe",
 }
+# Longest-of columns: a season's longest kick is the max, not the sum.
+_MAX_COLS = {"fg_long", "pt_long"}
+# Percentages recomputed from season totals.
+_RATIO_COLS = {"fg_pct": ("fg_made", "fg_att"), "pat_pct": ("pat_made", "pat_att")}
 
 
 def _numeric_measures(
@@ -61,6 +65,11 @@ def _rollup_exprs(measures: list[str]) -> str:
     for m in measures:
         if m in _MEAN_COLS:
             parts.append(f'avg("{m}") AS "{m}"')
+        elif m in _MAX_COLS:
+            parts.append(f'max("{m}") AS "{m}"')
+        elif m in _RATIO_COLS:
+            made, att = _RATIO_COLS[m]
+            parts.append(f'sum("{made}") / nullif(sum("{att}"), 0) AS "{m}"')
         else:
             parts.append(f'sum("{m}") AS "{m}"')
     return ",\n               ".join(parts)
@@ -222,6 +231,13 @@ def create_pbp_lite(con: duckdb.DuckDBPyConnection) -> None:
             interception, sack, fumble_lost, touchdown, pass_touchdown,
             rush_touchdown, first_down, penalty, shotgun, no_huddle,
             qb_dropback, qb_scramble, field_goal_result, kick_distance,
+            -- The league's own flags. Deriving a conversion from first_down
+            -- counts penalty first downs and misses kneels; the official rate
+            -- does neither.
+            third_down_converted, third_down_failed,
+            fourth_down_converted, fourth_down_failed,
+            fixed_drive AS drive, fixed_drive_result AS drive_result,
+            drive_inside20 = 1 AS drive_reached_red_zone,
             -- Derived situational flags. `yardline_100` is distance to the
             -- opponent's end zone, so red zone is <= 20.
             yardline_100 <= 20                       AS is_red_zone,
@@ -237,36 +253,139 @@ def create_pbp_lite(con: duckdb.DuckDBPyConnection) -> None:
 
 
 def create_contract_years(con: duckdb.DuckDBPyConnection) -> None:
-    """Explode the JSON per-year cap table in `contracts` into rows."""
+    """One row per player, team and cap year, in $ millions.
+
+    `contracts` has a row per contract, and each one repeats the player's entire
+    career in `season_history`. Exploding every row counts a cap hit once per
+    contract ever signed, so take the history from the latest contract only.
+    """
+    money = ("base_salary", "prorated_bonus", "roster_bonus", "option_bonus",
+             "workout_bonus", "guaranteed_salary", "cap_number", "cap_percent", "cash_paid")
+    cols = ", ".join(f"json_extract_string(y.raw, '$.{m}')::DOUBLE AS {m}" for m in money)
     con.execute("DROP VIEW IF EXISTS contract_years")
     con.execute(
-        """
+        f"""
         CREATE VIEW contract_years AS
-        SELECT c.player, c.position, c.team, c.gsis_id, c.otc_id,
-               c.year_signed, c.years, c.value, c.apy, c.guaranteed,
-               y.year::VARCHAR                AS cap_year,
-               y.team                         AS cap_team,
-               y.base_salary::DOUBLE          AS base_salary,
-               y.prorated_bonus::DOUBLE       AS prorated_bonus,
-               y.roster_bonus::DOUBLE         AS roster_bonus,
-               y.guaranteed_salary::DOUBLE    AS guaranteed_salary,
-               y.cap_number::DOUBLE           AS cap_number,
-               y.cap_percent::DOUBLE          AS cap_percent,
-               y.cash_paid::DOUBLE            AS cash_paid
-        FROM contracts c,
-             UNNEST(from_json(c.cols, '["JSON"]')) AS t(raw),
-             LATERAL (
-                 SELECT json_extract_string(raw, '$.year')             AS year,
-                        json_extract_string(raw, '$.team')             AS team,
-                        json_extract_string(raw, '$.base_salary')      AS base_salary,
-                        json_extract_string(raw, '$.prorated_bonus')   AS prorated_bonus,
-                        json_extract_string(raw, '$.roster_bonus')     AS roster_bonus,
-                        json_extract_string(raw, '$.guaranteed_salary') AS guaranteed_salary,
-                        json_extract_string(raw, '$.cap_number')       AS cap_number,
-                        json_extract_string(raw, '$.cap_percent')      AS cap_percent,
-                        json_extract_string(raw, '$.cash_paid')        AS cash_paid
-             ) y
-        WHERE c.cols IS NOT NULL
+        WITH latest AS (
+            SELECT * FROM contracts WHERE season_history IS NOT NULL
+            QUALIFY row_number() OVER (PARTITION BY otc_id
+                                       ORDER BY is_active DESC, year_signed DESC, value DESC) = 1
+        )
+        SELECT c.player, c.position, c.gsis_id, c.otc_id,
+               try_cast(json_extract_string(y.raw, '$.year') AS INT) AS cap_year,
+               json_extract_string(y.raw, '$.team') AS cap_team,
+               {cols}
+        FROM latest c, UNNEST(from_json(c.season_history, '["JSON"]')) AS y(raw)
+        WHERE try_cast(json_extract_string(y.raw, '$.year') AS INT) IS NOT NULL
+        """
+    )
+
+
+# Fullbacks compete with running backs in every fantasy format.
+_FANTASY_POS = "CASE WHEN {c} IN ('FB', 'HB') THEN 'RB' WHEN {c} IN ('QB', 'RB', 'WR', 'TE') THEN {c} END"
+
+
+def create_player_season_position(con: duckdb.DuckDBPyConnection) -> None:
+    """The position a player held in a given season.
+
+    The weekly stats feed stamps one position on a whole career, so Jordan
+    Matthews is a TE in 2015 and every WR rank below him is off by one. Weekly
+    rosters (2002+) know better; the feed is the fallback. A table, not a view:
+    it scans every roster row.
+    """
+    con.execute(
+        f"""
+        CREATE OR REPLACE TABLE player_season_position AS
+        WITH roster AS (
+            SELECT gsis_id AS player_id, season, position,
+                   row_number() OVER (PARTITION BY gsis_id, season
+                                      ORDER BY count(*) DESC, position) AS rn
+            FROM rosters_weekly
+            WHERE gsis_id IS NOT NULL AND position IS NOT NULL
+            GROUP BY gsis_id, season, position
+        ),
+        feed AS (
+            SELECT player_id, season, any_value(position) AS position
+            FROM player_stats_week WHERE player_id IS NOT NULL
+            GROUP BY player_id, season
+        )
+        SELECT f.player_id, f.season,
+               coalesce(r.position, f.position) AS position,
+               coalesce({_FANTASY_POS.format(c="r.position")},
+                        {_FANTASY_POS.format(c="f.position")}) AS fantasy_position
+        FROM feed f
+        LEFT JOIN roster r ON r.player_id = f.player_id AND r.season = f.season AND r.rn = 1
+        """
+    )
+
+
+def create_fantasy_weekly(con: duckdb.DuckDBPyConnection) -> None:
+    """One row per QB/RB/WR/TE game with all three scorings named explicitly."""
+    con.execute(
+        """
+        CREATE OR REPLACE VIEW fantasy_weekly AS
+        SELECT s.player_id, s.player_display_name, p.fantasy_position AS position,
+               canon_team(s.team) AS team, canon_team(s.opponent_team) AS opponent,
+               s.season, s.season_type, s.week, s.game_id,
+               -- Counts games played, so "straight games" skips byes and absences.
+               row_number() OVER (PARTITION BY s.player_id, s.season, s.season_type
+                                  ORDER BY s.week) AS game_number,
+               s.fantasy_points                              AS points_std,
+               (s.fantasy_points + s.fantasy_points_ppr) / 2 AS points_half,
+               s.fantasy_points_ppr                          AS points_ppr
+        FROM player_stats_week s
+        JOIN player_season_position p USING (player_id, season)
+        WHERE p.fantasy_position IS NOT NULL
+        """
+    )
+
+
+def create_fantasy_finishes(con: duckdb.DuckDBPyConnection) -> None:
+    """Positional finishes per regular season, wide by scoring.
+
+    Wide rather than one row per scoring: a query that forgets to choose a
+    scoring should fail to find a column, not silently triple its rows.
+    """
+    scorings = ("std", "half", "ppr")
+    totals = ", ".join(f"sum(points_{s}) AS points_{s}" for s in scorings)
+    cols = ",\n               ".join(
+        f"""round(points_{s}, 2) AS points_{s},
+               rank() OVER (PARTITION BY season, position
+                            ORDER BY round(points_{s}, 2) DESC) AS rank_{s},
+               round(points_{s} / games, 2) AS ppg_{s},
+               CASE WHEN ppg_qualified THEN
+                   rank() OVER (PARTITION BY season, position, ppg_qualified
+                                ORDER BY round(points_{s}, 2) / games DESC)
+               END AS ppg_rank_{s}"""
+        for s in scorings
+    )
+    con.execute(
+        f"""
+        CREATE OR REPLACE VIEW fantasy_finishes AS
+        WITH weeks AS (
+            SELECT season, max(week) AS through_week FROM fantasy_weekly
+            WHERE season_type = 'REG' GROUP BY season
+        ),
+        remaining AS (
+            SELECT season, count(*) FILTER (WHERE home_score IS NULL) AS unplayed
+            FROM schedules WHERE game_type = 'REG' GROUP BY season
+        ),
+        totals AS (
+            SELECT player_id, any_value(player_display_name) AS player_display_name,
+                   position, season, arg_max(team, week) AS team,
+                   count(*) AS games, {totals}
+            FROM fantasy_weekly WHERE season_type = 'REG'
+            GROUP BY player_id, position, season
+        ),
+        q AS (
+            SELECT t.*, w.through_week, r.unplayed = 0 AS season_complete,
+                   t.games >= w.through_week // 2 AS ppg_qualified
+            FROM totals t JOIN weeks w USING (season) JOIN remaining r USING (season)
+        )
+        SELECT season, player_id, player_display_name, position, team, games,
+               through_week, season_complete,
+               {cols}
+        FROM q
         """
     )
 
@@ -278,6 +397,9 @@ BUILDERS = (
     create_player_game_log,
     create_pbp_lite,
     create_contract_years,
+    create_player_season_position,
+    create_fantasy_weekly,
+    create_fantasy_finishes,
 )
 
 
@@ -289,6 +411,6 @@ def build(con: duckdb.DuckDBPyConnection) -> list[str]:
             builder(con)
             log.info("view %s", builder.__name__.removeprefix("create_"))
         except Exception as exc:
-            failed.append(f"{builder.__name__}: {exc}")
+            failed.append(f"{builder.__name__.removeprefix('create_')}: {exc}")
             log.error("view %s FAILED: %s", builder.__name__, exc)
     return failed

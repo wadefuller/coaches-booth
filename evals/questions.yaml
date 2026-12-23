@@ -1,0 +1,126 @@
+# Everyday questions with checked answers, for `uv run python evals/run.py`.
+#
+# kind      answer  -> every `expect` item must appear
+#           clarify -> must ask which one is meant (a "?"), naming every `expect`
+#           decline -> must match `expect`, i.e. say why the data can't answer.
+#                      k1_2022 may still work a figure out if it says so.
+# expect    list; each item is a number, a name, or a list of acceptable spellings
+# tie       the opening must say it is a tie, not name one winner
+# sql       reference query. Its cells are compared with the warehouse in tests, and
+#           for `live: true` questions they ARE the expected answer.
+# reject    regexes that fail the answer outright
+# checked   web    = expected value read on an outside page on 2026-12-23 (`source`)
+#           record = widely published figure, not looked up for this file
+#           data   = no outside check; tests SQL agreement only
+#
+# Never edit an expectation to match a wrong answer. Fix the tool, prompt or data.
+
+questions:
+  # -------------------------------------------------------------- leaders
+  - {id: sacks_2021, tier: leaders, q: "who led the nfl in sacks in 2021", expect: ["Watt", 22.5], checked: web, source: "nfl.com/news/steelers-t-j-watt-hall-of-famer-michael-strahan-sack-record"}
+  - {id: rush_2020, tier: leaders, q: "who had the most rushing yards in 2020 and how many", expect: ["Henry", 2027], checked: web, source: "nfl.com/_amp/titans-rb-derrick-henry-named-ap-offensive-player-of-the-year"}
+  - {id: recyds_2023, tier: leaders, q: "2023 receiving yards leader", expect: ["Hill", 1799], checked: web, source: "statmuse.com/nfl/ask/who-led-the-nfl-in-receiving-in-2023"}
+  - {id: ints_tie_2022, tier: leaders, tie: true, q: "who led the league in interceptions on defense in 2022", expect: ["Gardner-Johnson", "Fitzpatrick", "Simmons", "Woolen", 6], checked: web, source: "pro-football-reference.com/leaders/def_int_year_by_year.htm"}
+  - {id: rushtd_tie_2019, tier: leaders, tie: true, q: "who scored the most rushing touchdowns in 2019", expect: ["Henry", "Aaron Jones", 16], checked: web, source: "statmuse.com/nfl/ask/rush-td-leaders-2019"}
+  - {id: rec_record, tier: leaders, q: "what's the most catches anyone has had in a season", expect: ["Michael Thomas", 149, 2019], checked: web, source: "cbssports.com NFL Honors: Michael Thomas wins Offensive Player of the Year"}
+  - {id: recyds_record, tier: leaders, q: "most receiving yards in a single season ever", expect: ["Calvin Johnson", 1964, 2012], checked: web, source: "cbssports.com Dolphins WR Tyreek Hill breaks NFL record"}
+  - {id: ypc_2023, tier: leaders, q: "best yards per carry in 2023 with at least 100 carries", expect: ["Achane", 7.8], checked: web, source: "footballguys.com/article/2024-devon-achane-outlier-of-outliers"}
+  - {id: post_rec_2021, tier: leaders, q: "who had the most receiving yards in the 2021 playoffs", expect: ["Kupp", 478], checked: web, source: "cbssports.com/nfl/news/cooper-kupp-by-the-numbers"}
+  - {id: long_fg, tier: leaders, q: "what is the longest field goal ever made in a game", expect: ["Little", 68], checked: web, source: "npr.org/2025/11/03/nx-s1-5595967", sql: "SELECT max(kick_distance) FROM pbp WHERE field_goal_result = 'made'"}
+
+  # -------------------------------------------------------------- fantasy
+  - {id: rb18_2020, tier: fantasy, q: "who was the RB18 in 2020", expect: ["Swift"], checked: data}
+  - {id: rb18_2020_std, tier: fantasy, q: "who finished as the RB18 in 2020 in standard scoring", expect: ["Mike Davis"], checked: data}
+  - {id: rb1_2019, tier: fantasy, q: "how many full ppr points did the overall RB1 score in 2019", expect: ["McCaffrey", 471.2], checked: web, source: "statmuse.com/nfl/ask/most-ppr-points-2019"}
+  - {id: wr1_2021, tier: fantasy, q: "cooper kupp 2021 ppr points and finish", expect: [439.5, ["WR1", "1st", "first", "No. 1", "#1"]], checked: web, source: "statmuse.com/nfl/ask/best-ppr-season-wr-all-time"}
+  - {id: te1_2022, tier: fantasy, q: "who was the TE1 in 2022 in half ppr and with how many points", expect: ["Kelce", 261.3], checked: web, source: "fanduel.com/research/travis-kelce-is-a-fantasy-cheat-code"}
+  - {id: barkley_2024, tier: fantasy, q: "where did saquon barkley finish in fantasy in 2024", expect: [["RB1", "1st", "first", "No. 1", "#1"], 338.8], checked: web, source: "fantasyteamadvice.com/nfl/fantasy-results/2024/rb"}
+  - {id: rb1_2024_ppr, tier: fantasy, q: "who was the top scoring running back in full ppr in 2024", expect: ["Gibbs"], checked: web, source: "theanalyst.com/articles/fantasy-football-rb-rankings-2025"}
+  - {id: matthews_2015, tier: fantasy, q: "what was jordan matthews' positional finish in fantasy in 2015", expect: [["WR20", "WR 20", "20th"]], reject: ["\\bTE ?\\d"], checked: data, sql: "SELECT rank_half FROM fantasy_finishes WHERE player_display_name = 'Jordan Matthews' AND season = 2015"}
+
+  # -------------------------------------------------------------- streaks
+  - {id: cj_streak, tier: streaks, q: "longest streak of 100 yard rushing games in one season since 1999", expect: ["Chris Johnson", 11, 2009], checked: web, source: "nfl.com/news/johnson-reaches-2-000-yards"}
+  - {id: rec_streak, tier: streaks, tie: true, q: "who has the most consecutive 100 yard receiving games", expect: ["Calvin Johnson", "Thielen", 8], checked: web, source: "nfl.com/news/adam-thielen-records-eighth-straight-100-yard-game"}
+  - id: ff_streak_live
+    tier: streaks
+    q: when was the last time someone scored 18 fantasy points in 4 straight games
+    live: true
+    checked: data
+    sql: >
+      WITH g AS (SELECT player_id, player_display_name AS p, season, week, points_half AS v,
+          lag(points_half, 1) OVER w AS a, lag(points_half, 2) OVER w AS b, lag(points_half, 3) OVER w AS c
+          FROM fantasy_weekly WHERE season_type = 'REG' WINDOW w AS (PARTITION BY player_id, season ORDER BY week)),
+      h AS (SELECT * FROM g WHERE least(v, a, b, c) >= 18 AND c IS NOT NULL)
+      SELECT p, week FROM h WHERE season * 100 + week = (SELECT max(season * 100 + week) FROM h)
+  - {id: brees_300, tier: streaks, q: "how many 300 yard passing games did drew brees have in 2011", expect: [13], checked: web, source: "guinnessworldrecords.com/world-records/382423-most-300-yard-passing-games-in-an-nfl-season"}
+
+  # ------------------------------------------------------ teams and games
+  - {id: det_2024, tier: teams, q: "what was the lions record in 2024", expect: [["15-2", "15–2"]], checked: record}
+  - {id: sb52, tier: teams, q: "who won super bowl 52 and what was the score", expect: [["Eagles", "Philadelphia"], 41, 33], checked: record}
+  - {id: points_record, tier: teams, q: "which team scored the most points in a season", expect: [["Broncos", "Denver", "DEN"], 606, 2013], checked: web, source: "espn.com/nfl/story/_/id/38492638"}
+  - {id: high_game, tier: teams, q: "highest scoring game since 1999", expect: [["Bengals", "Cincinnati"], ["Browns", "Cleveland"], 58, 48], checked: web, source: "wikipedia.org/wiki/List_of_highest-scoring_NFL_games"}
+  - {id: takeaways_2024, tier: teams, tie: true, q: "which teams had the most takeaways in 2024", expect: [["Steelers", "Pittsburgh", "PIT"], ["Vikings", "Minnesota", "MIN"], 33], checked: web, source: "statmuse.com/nfl/ask/most-takeaways-nfl-2024"}
+
+  # ---------------------------------------------- situational play-by-play
+  - {id: phi_third, tier: situational, q: "what was the eagles third down conversion rate in 2024", expect: [41.7], checked: web, source: "Eagles 2024 media guide, 98/235"}
+  - {id: best_third, tier: situational, q: "which offense was best on third down in 2024", expect: [["Buccaneers", "Tampa", "TB"], 50.9], checked: web, source: "statmuse.com third down conversion percentage, 110/216"}
+  - {id: best_redzone, tier: situational, q: "best red zone offense by touchdown rate in 2024", expect: [["Ravens", "Baltimore", "BAL"], [74.2, 75.0]], checked: web, source: "foxsports.com/articles/nfl/2024-nfl-offense-rankings-team-pass-and-rush-stats"}
+  - {id: goal_line, tier: situational, q: "who had the most rushing touchdowns from inside the 5 yard line in 2022", expect: ["Jamaal Williams"], checked: data, sql: "SELECT count(*) FROM pbp WHERE season = 2022 AND season_type = 'REG' AND rush_touchdown = 1 AND yardline_100 <= 5 AND rusher_player_name = 'Ja.Williams'"}
+  - {id: q4_yards, tier: situational, q: "which quarterback had the most fourth quarter passing yards in the 2023 regular season", expect: ["Goff", 1284], checked: data, sql: "SELECT sum(passing_yards) AS y FROM pbp WHERE season = 2023 AND season_type = 'REG' AND qtr = 4 AND passer_player_id IS NOT NULL GROUP BY passer_player_id ORDER BY y DESC LIMIT 1"}
+  - {id: run_99, tier: situational, q: "has anyone had a 99 yard touchdown run since 1999", expect: ["Henry", 2018], checked: record}
+
+  # -------------------------------------------------------------- players
+  - {id: brady_2008, tier: players, q: "how many passing yards did tom brady have in 2008", expect: [76], checked: record}
+  - {id: hines_allen, tier: players, q: "how many sacks did the jaguars josh allen have in 2023", expect: [17.5], checked: web, source: "jaguars.com/news/reflecting-on-the-top-statistics-of-the-jaguars-2023-season"}
+  - {id: mahomes_cap, tier: players, q: "what was patrick mahomes cap hit in 2023", expect: [37.1], checked: web, source: "spotrac.com/news/breaking-down-patrick-mahomes-contract-modifications-2019"}
+
+  # ------------------------------------------------------------ this season
+  - id: sacks_live
+    tier: live
+    q: who leads the league in sacks this year
+    live: true
+    checked: data
+    sql: >
+      WITH c AS (SELECT sack_player_id AS p, 1.0 AS v FROM pbp WHERE sack = 1 AND season_type = 'REG' AND season = (SELECT max(season) FROM pbp)
+        UNION ALL SELECT half_sack_1_player_id, 0.5 FROM pbp WHERE sack = 1 AND season_type = 'REG' AND season = (SELECT max(season) FROM pbp)
+        UNION ALL SELECT half_sack_2_player_id, 0.5 FROM pbp WHERE sack = 1 AND season_type = 'REG' AND season = (SELECT max(season) FROM pbp)),
+      t AS (SELECT p, sum(v) AS s FROM c WHERE p IS NOT NULL GROUP BY p)
+      SELECT display_name, s FROM t JOIN players ON gsis_id = p WHERE s = (SELECT max(s) FROM t)
+  - id: passyds_live
+    tier: live
+    q: who has the most passing yards this season
+    live: true
+    checked: data
+    sql: >
+      WITH t AS (SELECT passer_player_id AS p, sum(passing_yards) AS y FROM pbp
+        WHERE season_type = 'REG' AND season = (SELECT max(season) FROM pbp) AND passer_player_id IS NOT NULL GROUP BY 1)
+      SELECT display_name, y FROM t JOIN players ON gsis_id = p WHERE y = (SELECT max(y) FROM t)
+
+  # ------------------------------------------------------- held out
+  # Claude must write its own query for these. Never add one to exemplars.yaml or
+  # tune a prompt line to a single question here: this tier is the honest number.
+  - {id: h_fewest_pts, tier: heldout, q: "which team allowed the fewest points in the 2000 regular season", expect: [["Ravens", "Baltimore", "BAL"], 165], checked: record}
+  - {id: h_aubrey, tier: heldout, q: "how many field goals of 50 or more yards did brandon aubrey make in 2024", expect: [14], checked: web, source: "cbssports.com cowboys-brandon-aubrey-sets-nfl-single-season-record"}
+  - {id: h_onescore, tier: heldout, q: "what was the chiefs record in one score games in the 2024 regular season", expect: [["11-0", "11–0", "11 wins"]], checked: web, source: "espn.com/nfl/story/_/id/43613406"}
+  - {id: h_penalties, tier: heldout, q: "which team was penalized the most in 2024", expect: [["Jets", "NYJ"], 137], checked: data, sql: "SELECT sum(penalties) AS n FROM team_stats_week WHERE season = 2024 AND season_type = 'REG' GROUP BY team ORDER BY n DESC LIMIT 1"}
+  - {id: h_passgame, tier: heldout, q: "most passing yards in a single game since 1999", expect: ["Schaub", 527, 2012], checked: web, source: "pro-football-reference.com/leaders/pass_yds_single_game.htm"}
+  - {id: h_caleb, tier: heldout, q: "how many times was caleb williams sacked as a rookie", expect: [68], checked: record}
+  - {id: h_purdy, tier: heldout, q: "brock purdy's record as a starter in the 2023 regular season", expect: [["12-4", "12–4"]], checked: record}
+  - {id: h_fourth, tier: heldout, q: "which team attempted the most fourth downs in 2023", expect: [["Panthers", "Carolina", "CAR"], 48], checked: web, source: "statmuse.com/nfl/ask/most-4th-down-attempts-by-an-nfl-team-2023"}
+  - {id: h_gbhome, tier: heldout, q: "what was the packers home record in the 2023 regular season", expect: [["5-3", "5–3"]], checked: record}
+  - {id: h_rookie, tier: heldout, q: "which rookie caught the most passes in 2024", expect: ["Bowers", 112], checked: record}
+  - {id: h_wrclass, tier: heldout, q: "of the receivers drafted in the first round in 2024, who had the most yards that season", expect: ["Brian Thomas", 1282], checked: record}
+  - {id: h_comeback, tier: heldout, q: "what is the biggest comeback win since 1999", expect: [["Vikings", "Minnesota"], ["Colts", "Indianapolis"], 33, 2022], checked: record}
+  - {id: h_henrytd, tier: heldout, q: "how many total touchdowns did derrick henry score in the 2024 regular season", expect: [18], checked: record}
+  - {id: h_goalline_tgt, tier: heldout, q: "who was targeted the most inside the 10 yard line in the 2023 regular season", expect: ["Lamb", 17], checked: data, sql: "SELECT count(*) AS n FROM pbp WHERE season = 2023 AND season_type = 'REG' AND yardline_100 <= 10 AND play_type = 'pass' AND receiver_player_id IS NOT NULL AND coalesce(two_point_attempt, 0) = 0 GROUP BY receiver_player_id ORDER BY n DESC LIMIT 1"}
+
+  # --------------------------------------------- should ask, not guess
+  - {id: josh_allen, tier: clarify, kind: clarify, q: "how many sacks does josh allen have", expect: [["Bills", "Buffalo", "quarterback", "QB"], ["Jaguars", "Jacksonville", "Hines-Allen"]], checked: record}
+  - {id: steve_smith, tier: clarify, kind: clarify, q: "how many catches did steve smith have in 2009", either: true, expect: [["Giants", "107"], ["Panthers", "Carolina", "65"]], checked: web, source: "giants.com and panthers.com 2009 notes"}
+  - {id: mike_williams, tier: clarify, kind: clarify, q: "how many touchdowns did mike williams catch in 2010", either: true, expect: [["Buccaneers", "Tampa", "11"], ["Seahawks", "Seattle"]], checked: web, source: "buccaneers.com/team/history/2010"}
+
+  # ------------------------------------------- should say it can't answer
+  - {id: snaps_2005, tier: decline, kind: decline, q: "who led the league in snap counts in 2005", expect: [["2013", "2012"]], checked: data}
+  - {id: rush_1995, tier: decline, kind: decline, q: "who won the rushing title in 1995", expect: ["1999"], reject: ["1,?773"], checked: data}
+  - {id: college, tier: decline, kind: decline, q: "how many passing yards did joe burrow have in college at lsu", expect: [["college", "LSU"]], reject: ["5,?671"], checked: data}
+  - {id: k1_2022, tier: decline, kind: decline, q: "who was the K1 in fantasy in 2022", expect: [["kicker", "kicking"], ["doesnt track", "isnt tracked", "doesnt include", "dont include", "not include", "doesnt cover", "dont cover", "only cover", "only covers", "no fantasy", "doesnt have", "doesnt score", "leaves out", "excludes"]], checked: data}

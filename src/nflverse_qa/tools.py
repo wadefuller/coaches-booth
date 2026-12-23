@@ -55,6 +55,7 @@ class QueryRecord:
     truncated: bool = False
     seconds: float = 0.0
     error: str | None = None
+    params: dict | None = None
 
     @property
     def ok(self) -> bool:
@@ -184,7 +185,10 @@ class Warehouse:
         if problem:
             record = self.log.add(QueryRecord(sql=query, error=problem))
             return f"ERROR: {problem}"
+        return format_table(self.execute(query))
 
+    def execute(self, query: str, params: dict | None = None) -> QueryRecord:
+        """Run a query with the deadline and row cap, and log it."""
         started = time.monotonic()
         # DuckDB has no per-query timeout, so arm a watchdog that interrupts the
         # connection. Without this a full pbp scan can hang the whole session.
@@ -192,28 +196,29 @@ class Warehouse:
         watchdog.daemon = True
         watchdog.start()
         try:
-            rel = self.con.execute(query)
+            rel = self.con.execute(query, params) if params else self.con.execute(query)
             columns = [c[0] for c in rel.description]
             # Fetch one past the cap so truncation can be reported honestly
             # rather than silently handing back a partial answer.
             fetched = rel.fetchmany(MAX_ROWS + 1)
         except Exception as exc:
-            record = self.log.add(
+            return self.log.add(
                 QueryRecord(
                     sql=query,
+                    params=params,
                     seconds=time.monotonic() - started,
                     error=f"{type(exc).__name__}: {exc}",
                 )
             )
-            return format_table(record)
         finally:
             watchdog.cancel()
 
         truncated = len(fetched) > MAX_ROWS
         rows = fetched[:MAX_ROWS]
-        record = self.log.add(
+        return self.log.add(
             QueryRecord(
                 sql=query,
+                params=params,
                 columns=columns,
                 rows=rows,
                 row_count=len(rows),
@@ -221,7 +226,6 @@ class Warehouse:
                 seconds=time.monotonic() - started,
             )
         )
-        return format_table(record)
 
 
 def open_warehouse(log_: QueryLog | None = None) -> Warehouse:

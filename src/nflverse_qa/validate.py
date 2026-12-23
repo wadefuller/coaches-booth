@@ -32,9 +32,12 @@ class Check:
     name: str
     passed: bool
     detail: str
+    # False for freshness gaps: worth reporting, not worth refusing newer data.
+    blocking: bool = True
 
     def __str__(self) -> str:
-        return f"[{'PASS' if self.passed else 'FAIL'}] {self.name}: {self.detail}"
+        flag = "PASS" if self.passed else "FAIL" if self.blocking else "WARN"
+        return f"[{flag}] {self.name}: {self.detail}"
 
 
 def _exists(con: duckdb.DuckDBPyConnection, name: str) -> bool:
@@ -164,8 +167,68 @@ def check_season_coverage(con, table: str, expected_last: int) -> Check:
     return Check(name, hi is not None and hi >= expected_last, f"seasons {lo}-{hi}")
 
 
+def check_not_empty(con) -> Check:
+    """Every table and view has rows. A view can build cleanly and return
+    nothing: contract_years did, for months, after its JSON source broke."""
+    names = [
+        r[0] for r in con.execute(
+            "SELECT table_name FROM duckdb_tables() UNION "
+            "SELECT view_name FROM duckdb_views() WHERE schema_name = 'main' AND NOT internal"
+        ).fetchall()
+    ]
+    empty = [n for n in names
+             if not con.execute(f'SELECT EXISTS (SELECT 1 FROM "{n}")').fetchone()[0]]
+    return Check("not_empty", not empty,
+                 f"empty: {', '.join(sorted(empty))}" if empty else f"{len(names)} relations have rows")
+
+
+def check_sacks_vs_pbp(con, season: int, blocking: bool = True) -> Check:
+    """Sacks from play-by-play (shared sacks count half) vs the weekly feed."""
+    n, bad = con.execute(
+        """
+        WITH credits AS (
+            SELECT sack_player_id AS pid, 1.0 AS v FROM pbp
+            WHERE season = $s AND season_type = 'REG' AND sack = 1
+            UNION ALL SELECT half_sack_1_player_id, 0.5 FROM pbp
+            WHERE season = $s AND season_type = 'REG' AND sack = 1
+            UNION ALL SELECT half_sack_2_player_id, 0.5 FROM pbp
+            WHERE season = $s AND season_type = 'REG' AND sack = 1
+        ),
+        p AS (SELECT pid, sum(v) AS v FROM credits WHERE pid IS NOT NULL GROUP BY 1),
+        f AS (SELECT player_id AS pid, sum(def_sacks) AS v FROM player_stats_week
+              WHERE season = $s AND season_type = 'REG' GROUP BY 1 HAVING sum(def_sacks) > 0)
+        SELECT count(*), count(*) FILTER (WHERE abs(coalesce(p.v, 0) - coalesce(f.v, 0)) > 0.01)
+        FROM p FULL JOIN f USING (pid)
+        """, {"s": season}).fetchone()
+    return Check(f"cross-source:sacks {season}", n > 0 and bad <= 0.01 * n,
+                 f"{bad:,}/{n:,} players disagree", blocking)
+
+
+def check_current_games(con, table: str, season: int) -> Check:
+    """Every game that should be final is in `table`, allowing two days for
+    upstream to publish. An unscored past game means the schedule is stale."""
+    due, missing = con.execute(
+        f"""
+        SELECT count(*), count(*) FILTER (
+                   WHERE home_score IS NULL OR game_id NOT IN (SELECT game_id FROM {table}
+                                                               WHERE game_id IS NOT NULL))
+        FROM schedules
+        WHERE season = ? AND gameday::DATE <= current_date - 2
+        """, [season]).fetchone()
+    return Check(f"fresh:{table} {season}", missing == 0,
+                 f"{missing}/{due} finished games missing" if missing
+                 else f"all {due} finished games present", blocking=False)
+
+
 def run_all(con: duckdb.DuckDBPyConnection, last_season: int) -> list[Check]:
+    # `last_season` is the calendar's idea of the season. Early in September no
+    # game has been played, so data checks use the newest season with results.
+    played = con.execute(
+        "SELECT max(season) FROM schedules WHERE home_score IS NOT NULL "
+        "AND gameday::DATE <= current_date - 2"
+    ).fetchone()[0]
     checks: list[Check] = [
+        check_season_coverage(con, "schedules", last_season),
         check_grain(con, "players", ["gsis_id"]),
         check_grain(con, "schedules", ["game_id"]),
         check_grain(con, "pbp", ["game_id", "play_id"]),
@@ -180,10 +243,25 @@ def run_all(con: duckdb.DuckDBPyConnection, last_season: int) -> list[Check]:
         check_fk(con, "player_stats_week", "player_id", "players", "gsis_id"),
         check_fk(con, "pbp", "game_id", "schedules", "game_id"),
         check_fk(con, "snap_counts", "pfr_player_id", "players", "pfr_id"),
-        check_season_coverage(con, "pbp", last_season),
-        check_season_coverage(con, "player_stats_week", last_season),
+        check_season_coverage(con, "pbp", played),
+        check_season_coverage(con, "player_stats_week", played),
         check_home_away_balance(con),
     ]
     for season in (2003, 2013, 2023):
         checks.append(check_pbp_vs_player_stats(con, season))
+        checks.append(check_sacks_vs_pbp(con, season))
+    # Same comparison on live data, where the two feeds can be hours apart.
+    live = check_pbp_vs_player_stats(con, played)
+    live.blocking = False
+    checks += [
+        live,
+        check_sacks_vs_pbp(con, played, blocking=False),
+        check_current_games(con, "pbp", played),
+        check_current_games(con, "player_stats_week", played),
+        check_grain(con, "contract_years", ["otc_id", "cap_year", "cap_team"]),
+        check_grain(con, "player_season_position", ["player_id", "season"]),
+        check_grain(con, "fantasy_weekly", ["player_id", "season", "week", "season_type"]),
+        check_grain(con, "fantasy_finishes", ["player_id", "season"]),
+        check_not_empty(con),
+    ]
     return checks

@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 1108" width="880" height="1108" role="img" aria-labelledby="t d" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif">
+<title id="t">How a question becomes an answer</title><desc id="d">A plain-English question goes to Claude, which uses the context layer: either a ready-made query, or a guide for writing its own. Both run against a local database, and the answer comes from the rows returned. The data is refreshed and checked daily.</desc>
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#7d8590"/></marker></defs>
+<text x="8" y="34" font-size="30" fill="#f0f6fc" text-anchor="start" font-weight="600">How a question becomes an answer</text>
+<text x="8" y="62" font-size="16" fill="#9198a1" text-anchor="start">Claude looks it up in the data instead of answering from memory</text>
+<path d="M26 110V886" stroke="#3d444d" stroke-width="2"/>
+<circle cx="26" cy="110" r="18" fill="#1f6feb"/>
+<text x="26" y="116" font-size="18" fill="#ffffff" text-anchor="middle" font-weight="600">1</text>
+<text x="64" y="118" font-size="22" fill="#f0f6fc" text-anchor="start" font-weight="600">You ask in plain English</text>
+<rect x="64" y="142" width="330" height="46" rx="16" fill="#1f6feb" stroke="#1f6feb"/>
+<text x="84" y="171" font-size="16" fill="#ffffff" text-anchor="start" font-weight="600">Who finished as the RB18 in 2020?</text>
+<circle cx="26" cy="238" r="18" fill="#1f6feb"/>
+<text x="26" y="244" font-size="18" fill="#ffffff" text-anchor="middle" font-weight="600">2</text>
+<text x="64" y="246" font-size="22" fill="#f0f6fc" text-anchor="start" font-weight="600">Claude uses the context layer</text>
+<text x="64" y="270" font-size="15" fill="#9198a1" text-anchor="start">It takes one of two routes, depending on the question.</text>
+<rect x="64" y="290" width="330" height="338" rx="12" fill="#121d2f" stroke="#1f6feb"/>
+<text x="84" y="328" font-size="26" fill="#79c0ff" text-anchor="start" font-weight="600">Ready-made</text>
+<text x="84" y="352" font-size="15" fill="#f0f6fc" text-anchor="start">Common questions. The SQL is written.</text>
+<rect x="84" y="370" width="290" height="70" rx="10" fill="#151b23" stroke="#3d444d"/>
+<text x="100" y="398" font-size="15" fill="#79c0ff" text-anchor="start" font-weight="600" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace">leaders</text>
+<text x="100" y="422" font-size="14" fill="#f0f6fc" text-anchor="start">Most rushing yards in 2023?</text>
+<rect x="84" y="452" width="290" height="70" rx="10" fill="#151b23" stroke="#3d444d"/>
+<text x="100" y="480" font-size="15" fill="#79c0ff" text-anchor="start" font-weight="600" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace">fantasy_finish</text>
+<text x="100" y="504" font-size="14" fill="#f0f6fc" text-anchor="start">Who was the RB18 in 2020?</text>
+<rect x="84" y="534" width="290" height="70" rx="10" fill="#151b23" stroke="#3d444d"/>
+<text x="100" y="562" font-size="15" fill="#79c0ff" text-anchor="start" font-weight="600" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace">streak</text>
+<text x="100" y="586" font-size="14" fill="#f0f6fc" text-anchor="start">18+ points, 4 games straight?</text>
+<rect x="408" y="290" width="464" height="338" rx="12" fill="#12261e" stroke="#238636"/>
+<text x="428" y="328" font-size="26" fill="#7ee787" text-anchor="start" font-weight="600">Custom</text>
+<text x="428" y="352" font-size="15" fill="#f0f6fc" text-anchor="start">Everything else. Claude writes the SQL, with help.</text>
+<rect x="428" y="370" width="424" height="152" rx="10" fill="#151b23" stroke="#3d444d"/>
+<text x="444" y="398" font-size="15" fill="#7ee787" text-anchor="start" font-weight="600" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace">sql_guide</text>
+<text x="536" y="398" font-size="14" fill="#f0f6fc" text-anchor="start">Read the rules first</text>
+<rect x="444" y="412" width="192" height="45" rx="6" fill="#0d1117" stroke="#3d444d"/>
+<text x="456" y="431" font-size="14" fill="#f0f6fc" text-anchor="start" font-weight="600">What words mean</text>
+<text x="456" y="448" font-size="12" fill="#9198a1" text-anchor="start">sacks, RB18, “this year”</text>
+<rect x="644" y="412" width="192" height="45" rx="6" fill="#0d1117" stroke="#3d444d"/>
+<text x="656" y="431" font-size="14" fill="#f0f6fc" text-anchor="start" font-weight="600">Data traps</text>
+<text x="656" y="448" font-size="12" fill="#9198a1" text-anchor="start">where easy queries fail</text>
+<rect x="444" y="463" width="192" height="45" rx="6" fill="#0d1117" stroke="#3d444d"/>
+<text x="456" y="482" font-size="14" fill="#f0f6fc" text-anchor="start" font-weight="600">Worked examples</text>
+<text x="456" y="499" font-size="12" fill="#9198a1" text-anchor="start">queries known to run</text>
+<rect x="644" y="463" width="192" height="45" rx="6" fill="#0d1117" stroke="#3d444d"/>
+<text x="656" y="482" font-size="14" fill="#f0f6fc" text-anchor="start" font-weight="600">Columns and dates</text>
+<text x="656" y="499" font-size="12" fill="#9198a1" text-anchor="start">what exists, how current</text>
+<rect x="428" y="532" width="424" height="35" rx="8" fill="#151b23" stroke="#3d444d"/>
+<text x="444" y="555" font-size="15" fill="#7ee787" text-anchor="start" font-weight="600" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace">resolve_player</text>
+<text x="588" y="555" font-size="14" fill="#f0f6fc" text-anchor="start">Find the right player, or ask</text>
+<rect x="428" y="573" width="424" height="35" rx="8" fill="#151b23" stroke="#3d444d"/>
+<text x="444" y="596" font-size="15" fill="#7ee787" text-anchor="start" font-weight="600" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace">run_sql</text>
+<text x="588" y="596" font-size="14" fill="#f0f6fc" text-anchor="start">Run a read-only query</text>
+<circle cx="26" cy="678" r="18" fill="#1f6feb"/>
+<text x="26" y="684" font-size="18" fill="#ffffff" text-anchor="middle" font-weight="600">3</text>
+<text x="64" y="686" font-size="22" fill="#f0f6fc" text-anchor="start" font-weight="600">The query runs on a local database</text>
+<g fill="#121d2f" stroke="#1f6feb" stroke-width="1.5"><path d="M64 728V820A50 14 0 0 0 164 820V728"/><ellipse cx="114" cy="728" rx="50" ry="14"/><path d="M64 759A50 14 0 0 0 164 759M64 790A50 14 0 0 0 164 790" fill="none"/></g>
+<text x="188" y="752" font-size="24" fill="#7ee787" text-anchor="start" font-weight="600">8 views</text>
+<text x="188" y="774" font-size="14" fill="#f0f6fc" text-anchor="start">built to be easy to query</text>
+<text x="188" y="810" font-size="24" fill="#79c0ff" text-anchor="start" font-weight="600">23 nflverse feeds</text>
+<text x="188" y="832" font-size="14" fill="#f0f6fc" text-anchor="start">1999 to the current season</text>
+<path d="M414 774L444 774" stroke="#7d8590" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<rect x="456" y="712" width="416" height="124" rx="10" fill="#151b23" stroke="#3d444d"/>
+<text x="476" y="736" font-size="12" fill="#9198a1" text-anchor="start">Rank</text>
+<text x="540" y="736" font-size="12" fill="#9198a1" text-anchor="start">Player</text>
+<text x="812" y="736" font-size="12" fill="#9198a1" text-anchor="end">Half-PPR points</text>
+<rect x="464" y="772" width="400" height="28" rx="6" fill="#12261e" stroke="#12261e"/>
+<text x="476" y="763" font-size="14" fill="#9198a1" text-anchor="start">RB17</text>
+<text x="540" y="763" font-size="14" fill="#9198a1" text-anchor="start">Chris Carson</text>
+<text x="812" y="763" font-size="14" fill="#9198a1" text-anchor="end">169.3</text>
+<text x="476" y="791" font-size="14" fill="#f0f6fc" text-anchor="start" font-weight="600">RB18</text>
+<text x="540" y="791" font-size="14" fill="#f0f6fc" text-anchor="start" font-weight="600">D’Andre Swift</text>
+<text x="812" y="791" font-size="14" fill="#f0f6fc" text-anchor="end" font-weight="600">166.8</text>
+<text x="476" y="819" font-size="14" fill="#9198a1" text-anchor="start">RB19</text>
+<text x="540" y="819" font-size="14" fill="#9198a1" text-anchor="start">David Johnson</text>
+<text x="812" y="819" font-size="14" fill="#9198a1" text-anchor="end">163.0</text>
+<g transform="translate(842 786) scale(1.0)"><circle r="10" fill="#238636"/><path d="M-4.5 0.5L-1.5 3.5L4.5 -3" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
+<circle cx="26" cy="886" r="18" fill="#1f6feb"/>
+<text x="26" y="892" font-size="18" fill="#ffffff" text-anchor="middle" font-weight="600">4</text>
+<text x="64" y="894" font-size="22" fill="#f0f6fc" text-anchor="start" font-weight="600">Claude answers from those rows</text>
+<rect x="64" y="918" width="500" height="46" rx="16" fill="#151b23" stroke="#3d444d"/>
+<text x="84" y="947" font-size="16" fill="#f0f6fc" text-anchor="start" font-weight="600">D’Andre Swift was the RB18, with 166.8 half-PPR points.</text>
+<rect x="8" y="996" width="864" height="104" rx="12" fill="#0d1117" stroke="#3d444d"/>
+<text x="28" y="1026" font-size="18" fill="#f0f6fc" text-anchor="start" font-weight="600">Fresh data every morning</text>
+<rect x="28" y="1042" width="188" height="40" rx="20" fill="#151b23" stroke="#3d444d"/>
+<text x="122" y="1067" font-size="14" fill="#f0f6fc" text-anchor="middle">Download the latest</text>
+<rect x="238" y="1042" width="188" height="40" rx="20" fill="#151b23" stroke="#3d444d"/>
+<text x="332" y="1067" font-size="14" fill="#f0f6fc" text-anchor="middle">Build a separate copy</text>
+<path d="M218 1062L235 1062" stroke="#7d8590" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<rect x="448" y="1042" width="188" height="40" rx="20" fill="#151b23" stroke="#3d444d"/>
+<text x="542" y="1067" font-size="14" fill="#f0f6fc" text-anchor="middle">Check it for errors</text>
+<path d="M428 1062L445 1062" stroke="#7d8590" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<rect x="658" y="1042" width="188" height="40" rx="20" fill="#151b23" stroke="#3d444d"/>
+<text x="752" y="1067" font-size="14" fill="#f0f6fc" text-anchor="middle" font-weight="600">Swap in if it passes</text>
+<path d="M638 1062L655 1062" stroke="#7d8590" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+</svg>

@@ -1,12 +1,30 @@
 # nflverse-qa — natural-language questions over NFL data
 
 Ask NFL questions in English; get answers computed by SQL against a local
-nflverse warehouse, with the queries shown. **Phases 1–3 are complete**
-(warehouse, prompt, agent loop). Evaluation is not built yet.
+nflverse warehouse, with the queries shown. **The warehouse, prompt, tools and
+evaluation are complete**; see [Evaluation](#evaluation) for the score.
 
 The design premise is that the model writes SQL and a real engine computes the
 answer, so the model never states a number it didn't get back from a query.
 Everything here exists to make that generated SQL likely to be correct.
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/how-it-works-dark.svg">
+  <img src="docs/how-it-works-light.svg" alt="A question goes to Claude, which uses a ready-made tool or reads the SQL guide and writes a query. Both run against a local DuckDB warehouse, and Claude answers from the rows returned. The data is refreshed and checked every morning." width="880">
+</picture>
+
+### The views and where they come from
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/views-dark.svg">
+  <img src="docs/views-light.svg" alt="The eight views, the nflverse feeds each is built from, and a question each one answers." width="880">
+</picture>
+
+`fantasy_weekly` gets each season's roster position through a small helper table,
+`player_season_position`. All data comes from [nflverse](https://github.com/nflverse).
+To change a diagram, edit and run `python3 docs/diagrams.py`.
 
 ## Quick start
 
@@ -15,8 +33,54 @@ uv sync
 uv run nflverse-qa build
 ```
 
-First build downloads ~380 MB of Parquet and produces a ~900 MB database
-(~4 min). Re-running skips seasons already on disk; `--refresh` re-downloads.
+First build downloads ~380 MB of Parquet and produces a ~1.3 GB database.
+Re-running skips seasons already on disk; `--refresh` re-downloads.
+
+## Asking from Claude (no API key)
+
+`nflverse-qa-mcp` is a local MCP server, registered as `nfl-stats` in Claude Code
+(user scope) and Claude Desktop. Just ask; Claude picks the tool.
+
+| tool | for |
+| --- | --- |
+| `leaders` | who leads in X, best seasons, team leaders |
+| `fantasy_finish` | who was the RB18, where a player finished |
+| `streak` | latest or longest run of games at or above a number |
+| `run_sql`, `sql_guide`, `describe_table`, `list_tables`, `resolve_player` | everything else |
+
+The first three use fixed query templates (`answers.py`). `toolset.py` defines
+every tool once, for both the server and the `ask` agent loop.
+
+```bash
+claude mcp add --scope user nfl-stats -- "$PWD/.venv/bin/nflverse-qa-mcp"
+claude mcp remove nfl-stats -s user
+```
+
+## Staying current
+
+`uv run nflverse-qa refresh` re-downloads the current season and rebuilds in
+about 30 seconds by hand, or 3 minutes at launchd's background priority. launchd runs it daily at 08:00 through `schedule/refresh.sh`,
+which first waits for `shared/busy.sh`. Log: `data/logs/refresh.log`; state:
+`.status/nflverse_qa_refresh.json` at the monorepo root.
+
+A build goes to a staging file and replaces the live one only if every
+integrity check, exemplar and metric passes (`warehouse.py`). A rejected build
+is kept as `data/nflverse.rejected.duckdb`. A download that is empty or more
+than 2% smaller than the file on disk is refused and the old file kept. Games
+missing upstream are a warning, not a rejection.
+
+```bash
+launchctl kickstart gui/$(id -u)/com.wadefuller.nflverse-qa.refresh   # run now
+launchctl bootout gui/$(id -u)/com.wadefuller.nflverse-qa.refresh     # turn off
+```
+
+## What words mean
+
+`schema/metrics.yaml` defines metrics and default readings: half-PPR, regular
+season, finishes by total points, and streaks as "at least N in each game".
+It is rendered into the prompt and executed on every build. `fantasy_weekly`
+and `fantasy_finishes` hold the fantasy definitions, using each season's roster
+position because the stats feed stamps one position on a whole career.
 
 ```bash
 export ANTHROPIC_API_KEY=...                       # required for `ask` only
@@ -25,8 +89,8 @@ uv run nflverse-qa -v ask "..."                    # trace tool calls to stderr
 ```
 
 ```bash
-uv run nflverse-qa validate                        # 18 integrity checks
-uv run nflverse-qa verify-exemplars                # execute all 28 prompt exemplars
+uv run nflverse-qa validate                        # integrity and freshness checks
+uv run nflverse-qa verify-exemplars                # execute all exemplars and metrics
 uv run nflverse-qa prompt --out prompt.txt         # assemble the system prompt
 uv run nflverse-qa resolve "josh allen"            # name -> candidates
 uv run nflverse-qa sql "SELECT ... FROM ..."       # read-only query
@@ -36,12 +100,12 @@ uv run nflverse-qa build --tables pbp --refresh    # rebuild one feed
 
 ## What's in it
 
-23 nflverse feeds, 1999–2025 — 1.28M plays, 476K weekly player stat lines,
-906K weekly roster rows, 7,276 games.
+23 nflverse feeds, 1999 to the current season.
 
-Six derived views carry most questions, so that a typical question becomes a
+Eight derived views carry most questions, so that a typical question becomes a
 single-table SELECT: `player_season_stats`, `player_game_log`,
-`team_season_stats`, `game_results`, `pbp_lite`, `contract_years`.
+`team_season_stats`, `game_results`, `pbp_lite`, `contract_years`,
+`fantasy_weekly`, `fantasy_finishes`.
 Season totals exist nowhere in raw nflverse — only weekly rows — so
 `player_season_stats` is doing real work, including averaging rate stats that
 must not be summed.
@@ -64,16 +128,24 @@ src/nflverse_qa/
   views.py      derived views
   names.py      name normalization, alias harvest, resolution
   team_ids.py   team abbreviation crosswalk + canon_team() macro
+  warehouse.py  staging build, gates, atomic publish
+  answers.py    leaders, fantasy_finish, streak
+  toolset.py    tool names, schemas and descriptions, defined once
+  mcp_server.py stdio server for Claude Code and Claude Desktop
+  metrics.py    loads, verifies and renders schema/metrics.yaml
   validate.py   grain / referential / cross-source checks
   docs.py       generates schema/tables/*.md from the live warehouse
   exemplars.py  loads and executes the prompt exemplars
   prompt.py     assembles the system prompt; backs describe_table
-  tools.py      the four tools + SQL guard rails + query log (no LLM dep)
+  tools.py      SQL guard rails, name and table lookup + query log (no LLM dep)
   agent.py      Tool Runner wiring; question -> Answer with provenance
   cli.py
+docs/
+  diagrams.py      draws the README diagrams
 schema/
   CONVENTIONS.md   hand-written traps -- the core of the prompt
-  exemplars.yaml   28 verified question -> SQL pairs
+  metrics.yaml     what each term means, and the defaults
+  exemplars.yaml   32 verified question -> SQL pairs
   INDEX.md         generated
   tables/*.md      generated: dtypes, null rates, enumerated values
 ```
@@ -102,7 +174,7 @@ Also checked: every team's game log is ~50% home. That blunt assertion is what
 caught the team-abbreviation bug — `JAC` rows were 0% home and `LV` 13%, because
 `team = home_team` silently evaluates false across feeds.
 
-Current status: **18/18 passing**.
+Tests: `uv run pytest`.
 
 Spot-checked against known facts: Manning 2013 (5,477 yds / 55 TD), Brady 2007
 (50 TD), Barkley 2024 (2,005 yds), Mahomes 2023 (4,183 yds), Super Bowl LII
@@ -151,8 +223,7 @@ a literal `CASE`, which is both correct and faster.
 ## Phase 3 — the agent
 
 `claude-opus-5` on the SDK's Tool Runner (`client.beta.messages.tool_runner`),
-adaptive thinking at `high` effort. Four tools: `list_tables`,
-`describe_table`, `resolve_player`, `run_sql`. Tool descriptions come from the
+adaptive thinking at `high` effort. Tools come from `toolset.py`. Tool descriptions come from the
 Python docstrings and are written to say *when* to call, not just what the tool
 does.
 
@@ -194,8 +265,38 @@ disturbed.
 `schema/CONVENTIONS.md`. Every trap in it was found by hitting it during these
 builds, and it is the highest-value section of the prompt.
 
+## Evaluation
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/evaluation-dark.svg">
+  <img src="docs/evaluation-light.svg" alt="Questions with known answers each go to a fresh Claude session. The query result and the written reply are scored separately. Misses are read, the cause is fixed, and every question runs again." width="880">
+</picture>
+
+```bash
+uv run python evals/run.py                    # all 59 questions, about a minute
+uv run python evals/run.py --only phi_third   # one question
+```
+
+Each question goes to Claude in a fresh session that has only the `nfl-stats`
+tools. `data` checks the tool result; `answer` checks the written reply. They are
+scored separately. Runs are logged in `evals/history.csv`; full replies go to
+`evals/results/` (not committed).
+
+2026-12-23, claude-opus-5-5: **answer 59/59, data 51/52**. The one `data` miss is
+a scorer limit: the query returned 12 and 2, and Claude correctly wrote 14.
+
+How far to trust that number:
+
+- The full run before it was 57/58, and the wrong answer initially passed.
+  Scoring is text matching, so read the replies after any change.
+- The set was fixed until it passed. The `heldout` tier (14) is the better guide:
+  its questions have no worked example in the prompt. Before any fix it
+  scored 14/14, then 13/14 on a repeat: the same question can come out
+  differently from run to run. The one that failed was fixed and moved to `teams`.
+- `checked:` says how each expected value was verified. `web` was read on an
+  outside page, `record` is well known but not looked up, and `data` has no
+  outside check.
+
 ## Not yet built
 
-The eval harness and the chat UI. The gold set should be written against T4
-(situational play-by-play) first — that is where accuracy actually lives or
-dies, and T1 hitting 90% early gives a false sense of progress.
+The chat UI.

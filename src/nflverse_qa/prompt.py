@@ -25,11 +25,12 @@ per-table doc, so on-demand detail and inline detail never disagree.
 from __future__ import annotations
 
 import logging
+from datetime import date
 from pathlib import Path
 
 import duckdb
 
-from . import config, exemplars
+from . import config, exemplars, metrics
 
 log = logging.getLogger(__name__)
 
@@ -38,12 +39,15 @@ log = logging.getLogger(__name__)
 CORE_RELATIONS = (
     "player_season_stats",
     "player_game_log",
+    "fantasy_weekly",
+    "fantasy_finishes",
     "team_season_stats",
     "game_results",
     "pbp_lite",
     "player_directory",
     "player_aliases",
     "team_crosswalk",
+    "warehouse_meta",
 )
 
 # Named so the model knows they exist and are worth a describe_table call,
@@ -133,6 +137,9 @@ against a local nflverse warehouse, running it, and reporting what came back.
 
 ## Tools
 
+- `leaders(metric, ...)` -- rank players by a season stat
+- `fantasy_finish(...)` -- positional finishes: who was RB18, where X finished
+- `streak(threshold, games, ...)` -- latest or longest runs of consecutive games
 - `list_tables()` -- catalog of every relation
 - `describe_table(name)` -- full column detail: dtypes, null rates, enumerated
   values. Call this before querying any table not detailed below.
@@ -141,6 +148,7 @@ against a local nflverse warehouse, running it, and reporting what came back.
 
 ## Method
 
+Use `leaders`, `fantasy_finish` or `streak` when one fits; write SQL otherwise.
 Resolve names first. Prefer the derived views over raw tables. Start with the
 smallest query that answers the question, look at what came back, and refine.
 If a query returns zero rows, that is usually a filter or join-key problem, not
@@ -149,9 +157,36 @@ as a finding.
 """
 
 
+def data_status(con: duckdb.DuckDBPyConnection) -> str:
+    """What "now" means: today's date, the current season, and how fresh it is."""
+    season, complete, last_week, through, reg_done, built = con.execute(
+        "SELECT current_season, last_complete_week, last_week_with_stats, "
+        "stats_through, regular_season_complete, built_at FROM warehouse_meta"
+    ).fetchone()
+    age = (date.today() - built.date()).days
+    lines = [
+        f"- Today is {date.today():%A, %B %-d, %Y}.",
+        f"- Current season: **{season}**. \"This year\" and \"this season\" mean {season}.",
+        f"- Player stats run through {through:%B %-d, %Y} (week {last_week}).",
+        f"- Last complete week: {complete or 'none yet'}."
+        + ("" if reg_done else " The regular season is still in progress, so ranks and"
+                               " leaders are \"so far\", not final."),
+    ]
+    if last_week != complete:
+        lines.append(f"- Week {last_week} is only partly played; say so if you use it.")
+    if age > 2:
+        lines.append(f"- WARNING: this data was last refreshed {age} days ago. Tell the user.")
+    gaps = con.execute(
+        "SELECT feed, problem FROM feed_status WHERE problem IS NOT NULL ORDER BY feed"
+    ).fetchall()
+    lines += [f"- Feed `{f}` did not refresh cleanly ({p})." for f, p in gaps]
+    return "\n".join(lines)
+
+
 def build(
     con: duckdb.DuckDBPyConnection,
     include_exemplars: bool = True,
+    include_header: bool = True,
 ) -> str:
     conventions = (config.SCHEMA_DIR / "CONVENTIONS.md").read_text()
     # Everything before the marker is developer context (why the file exists,
@@ -162,7 +197,8 @@ def build(
     conventions = conventions.strip()
 
     parts = [
-        HEADER,
+        *([HEADER] if include_header else []),
+        "# What the words mean\n\n" + metrics.render(),
         "# Warehouse conventions and traps\n\n"
         "Read this before writing any query. Each item below was found by hitting"
         " it against this warehouse.\n\n" + conventions,
@@ -177,6 +213,8 @@ def build(
             "Every query below is executed against this warehouse on each build,"
             " so these patterns are known to run.\n\n" + _exemplar_block()
         )
+    # Last, because it changes daily and everything above it can stay cached.
+    parts.append("# Right now\n\n" + data_status(con))
     return "\n\n---\n\n".join(parts) + "\n"
 
 

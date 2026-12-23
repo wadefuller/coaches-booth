@@ -7,6 +7,7 @@ requires-python = ">=3.12"
 dependencies = [
     "anthropic>=0.120.2",
     "duckdb>=1.5.5",
+    "mcp>=2.4,<3",
     "nflreadpy>=0.1.5",
     "polars>=1.43.2",
     "pyarrow>=25.0.0",
@@ -21,5 +22,11 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/nflverse_qa"]
 
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
 [project.scripts]
 nflverse-qa = "nflverse_qa.cli:main"
+nflverse-qa-mcp = "nflverse_qa.mcp_server:main"

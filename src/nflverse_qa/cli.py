@@ -1,6 +1,7 @@
 """Command line entry point.
 
     uv run nflverse-qa build          # fetch -> register -> views -> names -> docs
+    uv run nflverse-qa refresh        # re-download the current season, then build
     uv run nflverse-qa build --refresh --tables pbp,schedules
     uv run nflverse-qa validate
     uv run nflverse-qa docs
@@ -15,7 +16,7 @@ import logging
 import sys
 from pathlib import Path
 
-from . import config, docs, exemplars, ingest, names, team_ids, validate, views
+from . import config, docs, exemplars, ingest, metrics, names, validate, warehouse
 
 
 def _log(verbose: bool) -> None:
@@ -26,45 +27,33 @@ def _log(verbose: bool) -> None:
     )
 
 
+def _print_report(report: warehouse.BuildReport) -> int:
+    for r in report.feeds:
+        print(f"{r.table:20s} {r.rows:>10,d} rows {r.columns:>4d} cols")
+    for w in report.warnings:
+        print(f"warning: {w}")
+    for f in report.failures:
+        print(f"FAILED:  {f}")
+    print(f"\n{report.passed} checks passed, {len(report.failures)} failed, "
+          f"{len(report.warnings)} warnings")
+    print(report.summary)
+    if report.published:
+        print(f"published {config.DB_PATH}")
+    else:
+        print(f"NOT published; the live warehouse is unchanged. Rejected build: "
+              f"{config.DB_PATH.with_suffix('.rejected.duckdb')}")
+    return 0 if report.published else 1
+
+
 def cmd_build(args) -> int:
     tables = args.tables.split(",") if args.tables else None
-    results = ingest.build(tables=tables, refresh=args.refresh)
+    return _print_report(
+        warehouse.build(tables=tables, refresh_all=args.refresh, fetch=not args.no_fetch)
+    )
 
-    with ingest.connect() as con:
-        con.execute("INSTALL json; LOAD json;")
-        # The crosswalk and canon_team() macro must exist before views build --
-        # several views call the macro.
-        n_teams = team_ids.build(con)
-        failed_views = views.build(con)
-        n_players, n_alias = names.build(con)
-        docs.build(con)
-        # Exemplars go straight into the prompt, so a broken one teaches the
-        # model a pattern that fails. Verify before it can ship.
-        ex_results = exemplars.verify_all(con)
 
-    print("\n=== ingest ===")
-    for r in results:
-        gaps = f"  missing={sorted(r.seasons_failed)}" if r.seasons_failed else ""
-        print(f"{r.table:20s} {r.rows:>10,d} rows {r.columns:>4d} cols{gaps}")
-
-    print(f"\n=== names ===\n{n_players:,} players, {n_alias:,} aliases")
-    print(f"{n_teams} team codes in crosswalk")
-
-    ex_failed = [r for r in ex_results if not r.passed]
-    print(f"{len(ex_results) - len(ex_failed)}/{len(ex_results)} exemplars pass")
-
-    if failed_views:
-        print("\n=== VIEW FAILURES ===")
-        for f in failed_views:
-            print(" ", f)
-    if ex_failed:
-        print("\n=== EXEMPLAR FAILURES ===")
-        for r in ex_failed:
-            print(" ", r)
-
-    print(f"\ndb:     {config.DB_PATH}")
-    print(f"schema: {config.SCHEMA_DIR}/INDEX.md")
-    return 1 if (failed_views or ex_failed) else 0
+def cmd_refresh(args) -> int:
+    return _print_report(warehouse.build(refresh_current=True))
 
 
 def cmd_validate(args) -> int:
@@ -73,8 +62,9 @@ def cmd_validate(args) -> int:
     for c in checks:
         print(c)
     n_failed = sum(1 for c in checks if not c.passed)
+    n_blocking = sum(1 for c in checks if not c.passed and c.blocking)
     print(f"\n{len(checks) - n_failed}/{len(checks)} passed")
-    return 1 if n_failed else 0
+    return 1 if n_blocking else 0
 
 
 def cmd_docs(args) -> int:
@@ -87,12 +77,12 @@ def cmd_docs(args) -> int:
 def cmd_verify_exemplars(args) -> int:
     with ingest.connect(read_only=True) as con:
         con.execute("LOAD json;")
-        results = exemplars.verify_all(con)
+        results = exemplars.verify_all(con) + metrics.verify_all(con)
     for r in results:
         if not r.passed or args.verbose:
             print(r)
     n_failed = sum(1 for r in results if not r.passed)
-    print(f"\n{len(results) - n_failed}/{len(results)} exemplars pass")
+    print(f"\n{len(results) - n_failed}/{len(results)} exemplars and metrics pass")
     return 1 if n_failed else 0
 
 
@@ -183,7 +173,11 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("build", help="fetch, register, derive, document")
     p.add_argument("--tables", help="comma-separated subset")
     p.add_argument("--refresh", action="store_true", help="re-download existing seasons")
+    p.add_argument("--no-fetch", action="store_true", help="rebuild from Parquet on disk")
     p.set_defaults(func=cmd_build)
+
+    p = sub.add_parser("refresh", help="re-download the current season and rebuild (daily job)")
+    p.set_defaults(func=cmd_refresh)
 
     p = sub.add_parser("validate", help="run integrity checks")
     p.set_defaults(func=cmd_validate)
@@ -195,7 +189,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("question")
     p.set_defaults(func=cmd_ask)
 
-    p = sub.add_parser("verify-exemplars", help="execute every prompt exemplar")
+    p = sub.add_parser("verify-exemplars", help="execute every prompt exemplar and metric")
     p.set_defaults(func=cmd_verify_exemplars)
 
     p = sub.add_parser("prompt", help="assemble the text-to-SQL system prompt")
@@ -214,7 +208,7 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_sql)
 
     args = parser.parse_args(argv)
-    _log(args.verbose or args.command == "build")
+    _log(args.verbose or args.command in ("build", "refresh"))
     return args.func(args)
 
 

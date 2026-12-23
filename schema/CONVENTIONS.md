@@ -16,6 +16,9 @@ prompt is assembled; everything below it goes to the model verbatim.
 | Question shape | Use |
 | --- | --- |
 | Season totals / leaderboards | `player_season_stats` |
+| Fantasy finishes and ranks ("RB18") | `fantasy_finishes` |
+| Fantasy points by week, streaks | `fantasy_weekly` |
+| Current season, data freshness | `warehouse_meta`, `feed_status` |
 | Weekly stat line, with opponent and outcome | `player_game_log` |
 | Team records, points, season aggregates | `team_season_stats` |
 | Game scores, spreads, weather, coaches | `game_results` |
@@ -71,8 +74,8 @@ so filtering by week alone does not separate them.
 ## 4. Rate stats must not be summed
 
 `target_share`, `air_yards_share`, `wopr`, `racr`, `pacr`, `passing_cpoe` are
-per-game rates. `player_season_stats` averages them; everything else in that
-view is summed. Summing a share yields nonsense like a 340% target share.
+per-game rates. `player_season_stats` averages them, takes the max of `fg_long`
+and `pt_long`, recomputes `fg_pct` and `pat_pct` from totals, and sums the rest. Summing a share yields nonsense like a 340% target share.
 
 ## 5. Player names must be resolved, never matched inline
 
@@ -109,6 +112,27 @@ decline, not a search-harder signal.
 
 ## 7. Per-feed gotchas
 
+- **Position over time** — `player_stats_week`, `player_season_stats` and
+  `player_game_log` stamp one position on a whole career (Jordan Matthews is a
+  TE in 2015, when he was a WR). For anything ranked by position in a past
+  season, use `fantasy_finishes`, `fantasy_weekly` or `player_season_position`.
+  Before 2002 no roster feed exists and the career position is all there is.
+- **Games played** — `games` counts weeks with a stat line. A player who was
+  active but recorded nothing has no row.
+- **Team rates people quote have official definitions.** Third-down rate =
+  `third_down_converted` / (`third_down_converted` + `third_down_failed`), and
+  the same for fourth down; never `first_down` over third-down plays. Red-zone
+  rate = touchdowns per trip (drives with `drive_reached_red_zone`), not per play.
+- **Team takeaways and giveaways come from `team_stats_week`**: takeaways =
+  `def_interceptions + fumble_recovery_opp`; giveaways =
+  `passing_interceptions + fumbles_lost_total`. Do not sum `fumble_lost` by
+  `defteam` in `pbp`: on punts `defteam` is the RECEIVING team, so a muffed
+  punt is credited to the team that lost the ball.
+- **Running scores are corrupt in 17 old games** (8 in 2001, 8 in 2002, 1 in
+  2011): `total_home_score`, `total_away_score` and `score_differential` in
+  `pbp` disagree with the final. For comebacks, leads or score-state questions
+  that reach those seasons, keep only games whose maximum running scores equal
+  `game_results`, and use `game_results` for any final score.
 - **`ngs_*`** — `week = 0` rows are season roll-ups. Including them while also
   summing weeks double-counts the whole season.
 - **`rosters_weekly`** — grain is `(season, week, team, gsis_id, status)`. A
@@ -117,7 +141,8 @@ decline, not a search-harder signal.
 - **`participation`** — the local copy covers 2016-2025. NFL NGS supplies
   2016-2022; FTN Data supplies 2023 onward, and those seasons are released
   after the postseason. Do not treat a missing season as "zero snaps".
-- **`contracts.cols`** — a JSON per-year cap table. Use the `contract_years`
+- **`contracts.season_history`** — a JSON per-year cap table, repeated in full on
+  every contract a player signed. Use the `contract_years`
   view rather than parsing it. Contract data is sparse before ~2013.
 - **`pbp.desc`** — `desc` is a reserved SQL word; it is exposed as
   `play_description` in `pbp_lite`, and needs quoting (`"desc"`) in raw `pbp`.

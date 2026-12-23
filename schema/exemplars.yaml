@@ -161,36 +161,52 @@ exemplars:
   - id: t4_third_down_rate
     tier: T4
     question: What was Philadelphia's third down conversion rate in 2024?
-    teaches: Conversion = first_down on a third-down play. Restrict play_type to pass/run
-             so kneels, punts and penalties don't dilute the denominator.
+    teaches: The official rate is third_down_converted over converted plus failed. Do not use
+             first_down on third-down plays; that counts penalty first downs and misses kneels.
     sql: |
       SELECT posteam,
-             count(*) AS third_downs,
-             sum(first_down) AS conversions,
-             round(100.0 * sum(first_down) / count(*), 1) AS convert_pct
+             sum(third_down_converted) AS conversions,
+             sum(third_down_converted + third_down_failed) AS attempts,
+             round(100.0 * sum(third_down_converted)
+                   / sum(third_down_converted + third_down_failed), 1) AS convert_pct
       FROM pbp_lite
-      WHERE season = 2024 AND season_type = 'REG'
-        AND canon_team(posteam) = 'PHI'
-        AND is_third_down AND play_type IN ('pass', 'run')
+      WHERE season = 2024 AND season_type = 'REG' AND canon_team(posteam) = 'PHI'
       GROUP BY posteam
-    min_rows: 1
+    expect: {conversions: 98, attempts: 235}
+
+  - id: t4_team_takeaways
+    tier: T4
+    question: Which defenses had the most takeaways in 2024?
+    teaches: Use team_stats_week, not fumble_lost by defteam. On punts defteam is the receiving
+             team, so pbp credits muffed punts to the wrong side. Report ties as ties.
+    sql: |
+      SELECT team, sum(def_interceptions) AS interceptions,
+             sum(fumble_recovery_opp) AS fumbles_recovered,
+             sum(def_interceptions + fumble_recovery_opp) AS takeaways
+      FROM team_stats_week
+      WHERE season = 2024 AND season_type = 'REG'
+      GROUP BY team ORDER BY takeaways DESC, team LIMIT 10
+    expect: {takeaways: 33}
+    min_rows: 5
 
   - id: t4_red_zone_td_rate
     tier: T4
     question: Which offenses were best in the red zone in 2024?
-    teaches: pbp_lite exposes is_red_zone (yardline_100 <= 20) -- don't re-derive it.
+    teaches: Red zone efficiency is touchdowns per TRIP, one row per drive that reached the 20,
+             not per play. drive_result = 'Touchdown' excludes defensive scores.
     sql: |
-      SELECT posteam,
-             count(*) AS red_zone_plays,
-             sum(touchdown) AS touchdowns,
-             round(100.0 * sum(touchdown) / count(*), 1) AS td_pct
-      FROM pbp_lite
-      WHERE season = 2024 AND season_type = 'REG' AND is_red_zone
-        AND play_type IN ('pass', 'run')
-      GROUP BY posteam
-      HAVING count(*) >= 100
-      ORDER BY td_pct DESC
-      LIMIT 10
+      WITH trips AS (
+          SELECT posteam, game_id, drive, any_value(drive_result) AS result
+          FROM pbp_lite
+          WHERE season = 2024 AND season_type = 'REG' AND drive_reached_red_zone
+            AND posteam IS NOT NULL
+          GROUP BY posteam, game_id, drive
+      )
+      SELECT posteam, count(*) AS trips,
+             count(*) FILTER (WHERE result = 'Touchdown') AS touchdowns,
+             round(100.0 * count(*) FILTER (WHERE result = 'Touchdown') / count(*), 1) AS td_pct
+      FROM trips GROUP BY posteam ORDER BY td_pct DESC LIMIT 10
+    expect: {posteam: 'BAL'}
     min_rows: 5
 
   - id: t4_epa_per_play
@@ -219,7 +235,7 @@ exemplars:
       SELECT passer_player_name,
              count(*) AS attempts,
              round(avg(epa), 3) AS epa_per_play,
-             round(100.0 * sum(first_down) / count(*), 1) AS convert_pct
+             round(100.0 * sum(third_down_converted) / count(*), 1) AS convert_pct
       FROM pbp_lite
       WHERE season = 2024 AND season_type = 'REG'
         AND is_third_down AND ydstogo >= 7
@@ -434,3 +450,54 @@ exemplars:
       SELECT min(season) AS first_season, max(season) AS last_season, count(*) AS rows
       FROM snap_counts
     expect: {first_season: 2013}
+
+  # ------------------------------------------------- everyday questions ---
+  - id: ev_leader_this_year
+    tier: T2
+    question: Who leads the league in sacks this year?
+    teaches: '"This year" is warehouse_meta.current_season. A leader is every player tied for
+             first, so rank rather than LIMIT 1. Defensive sacks are def_sacks.'
+    sql: |
+      SELECT rank() OVER (ORDER BY def_sacks DESC) AS rnk, player_display_name, teams,
+             def_sacks, games, m.current_season, m.stats_through
+      FROM player_season_stats, warehouse_meta m
+      WHERE season = m.current_season AND season_type = 'REG'
+      QUALIFY rnk <= 5
+      ORDER BY rnk, player_display_name
+    min_rows: 5
+
+  - id: ev_streak_last_time
+    tier: T5
+    question: When was the last time someone scored 18 fantasy points per game in 4 straight games?
+    teaches: Consecutive games are consecutive game_number values within a season. Require a full
+             window, take the latest qualifying week, and return everyone in it. floor_4 is the
+             default reading (18+ in each); avg_4 is the looser per-game reading.
+    sql: |
+      WITH runs AS (
+          SELECT player_display_name, position, season, week,
+                 count(*) OVER w AS n, min(points_half) OVER w AS floor_4,
+                 avg(points_half) OVER w AS avg_4, min(week) OVER w AS from_week
+          FROM fantasy_weekly
+          WHERE season_type = 'REG'
+          WINDOW w AS (PARTITION BY player_id, season ORDER BY game_number
+                       ROWS BETWEEN 3 PRECEDING AND CURRENT ROW)
+      )
+      SELECT player_display_name, position, season, from_week, week AS to_week,
+             round(floor_4, 1) AS lowest_game, round(avg_4, 1) AS average,
+             floor_4 >= 18 AS every_game_18
+      FROM runs
+      WHERE n = 4 AND avg_4 >= 18
+      QUALIFY dense_rank() OVER (PARTITION BY floor_4 >= 18 ORDER BY season DESC, week DESC) = 1
+      ORDER BY every_game_18 DESC, average DESC
+
+  - id: ev_positional_finish
+    tier: T1
+    question: Who finished as the RB18 in 2020?
+    teaches: Positional finishes are precomputed. Default is half-PPR total points; show the other
+             scorings when they name someone else.
+    sql: |
+      SELECT player_display_name, team, games, points_half, rank_half, rank_ppr, rank_std,
+             ppg_rank_half
+      FROM fantasy_finishes
+      WHERE season = 2020 AND position = 'RB' AND rank_half = 18
+    expect: {player_display_name: "D'Andre Swift"}

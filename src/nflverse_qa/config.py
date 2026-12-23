@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from datetime import date
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -16,7 +17,16 @@ SCHEMA_DIR = PROJECT_ROOT / "schema"
 # participation) start much later; each source declares its own floor in
 # ingest.SOURCES and the loader intersects that with this range.
 FIRST_SEASON = int(os.environ.get("NFLVERSE_QA_FIRST_SEASON", 1999))
-LAST_SEASON = int(os.environ.get("NFLVERSE_QA_LAST_SEASON", 2025))
+
+
+def latest_season(today: date | None = None) -> int:
+    """The season in progress, or the last one finished. Seasons start in
+    September and end the following February."""
+    today = today or date.today()
+    return today.year if today.month >= 9 else today.year - 1
+
+
+LAST_SEASON = int(os.environ.get("NFLVERSE_QA_LAST_SEASON", latest_season()))
 
 
 def season_range(floor: int | None = None) -> list[int]:

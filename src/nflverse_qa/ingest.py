@@ -5,7 +5,9 @@ Two stages, deliberately separated:
 1. `fetch_source` pulls one feed season-by-season and writes one Parquet file
    per season. Season chunking keeps peak memory bounded (play-by-play is ~400
    columns) and makes a failed run resumable -- seasons already on disk are
-   skipped unless `refresh=True`.
+   skipped unless refreshed. A re-download that comes back empty or smaller
+   than what is on disk is refused, because upstream loaders return partial
+   frames instead of erroring.
 2. `register_source` points DuckDB at the Parquet directory with
    `union_by_name`, so a season that gained or lost a column upstream widens the
    table instead of aborting the load.
@@ -38,6 +40,54 @@ class SourceResult:
     seconds: float
 
 
+ATTEMPTS = 3
+RETRY_SECONDS = 5
+# Upstream corrections remove the odd row; losing more than this is a partial
+# download, not a correction.
+MAX_SHRINK = 0.02
+
+
+def _to_python(v):
+    """Polars hands nested values over as Series; json.dumps(default=str) would
+    silently store the Series' *printed preview* instead of its contents."""
+    return v.to_list() if isinstance(v, pl.Series) else v
+
+
+def _download(source: Source, seasons: list[int] | None) -> pl.DataFrame:
+    """Load one feed, retrying. nflreadpy memoises, so a partial result would be
+    served again on retry unless the cache is cleared first."""
+    loader = getattr(nfl, source.loader)
+    kwargs = dict(source.kwargs) | ({"seasons": seasons} if seasons else {})
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            df = loader(**kwargs)
+            if df.height == 0:
+                raise ValueError("empty")
+            return _flatten_nested(df)
+        except ValueError as exc:
+            # nflreadpy raises this for seasons it knows are unpublished.
+            if "Season must be" in str(exc) or attempt == ATTEMPTS:
+                raise
+        except Exception:
+            if attempt == ATTEMPTS:
+                raise
+        nfl.clear_cache()
+        time.sleep(RETRY_SECONDS)
+    raise AssertionError("unreachable")
+
+
+def write_guarded(df: pl.DataFrame, path) -> str | None:
+    """Replace `path` atomically. Returns a reason if the write was refused."""
+    if path.exists():
+        old = pl.scan_parquet(path).select(pl.len()).collect().item()
+        if df.height < old * (1 - MAX_SHRINK):
+            return f"refused: download has {df.height:,} rows, have {old:,}; kept the old file"
+    tmp = path.with_name(f".tmp-{path.name}")
+    df.write_parquet(tmp)
+    tmp.replace(path)
+    return None
+
+
 def _parquet_dir(source: Source):
     return config.PARQUET_DIR / source.table
 
@@ -49,7 +99,7 @@ def _season_path(source: Source, season: int):
 def _flatten_nested(df: pl.DataFrame) -> pl.DataFrame:
     """Serialize list/struct columns to JSON text.
 
-    A handful of feeds carry nested columns -- notably `contracts.cols`, a
+    A handful of feeds carry nested columns -- notably `contracts.season_history`, a
     list-of-struct cap table per player. DuckDB can read nested types, but they
     are a trap for generated SQL: the model writes `WHERE col = 'x'` against a
     list and gets a type error it cannot diagnose. JSON text is honest, and
@@ -69,7 +119,7 @@ def _flatten_nested(df: pl.DataFrame) -> pl.DataFrame:
         [
             pl.col(c)
             .map_elements(
-                lambda v: json.dumps(v, default=str) if v is not None else None,
+                lambda v: json.dumps(_to_python(v), default=str) if v is not None else None,
                 return_dtype=pl.String,
             )
             .alias(c)
@@ -78,51 +128,52 @@ def _flatten_nested(df: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def fetch_source(source: Source, refresh: bool = False) -> SourceResult:
-    """Pull one feed to Parquet. Returns per-season success/failure detail."""
+def fetch_source(
+    source: Source, refresh: bool = False, refresh_season: int | None = None
+) -> SourceResult:
+    """Pull one feed to Parquet. Returns per-season success/failure detail.
+
+    `refresh` re-downloads everything; `refresh_season` re-downloads that season
+    and any seasonless feed. On failure the file already on disk is kept.
+    """
     started = time.monotonic()
-    loader = getattr(nfl, source.loader)
     out_dir = _parquet_dir(source)
     out_dir.mkdir(parents=True, exist_ok=True)
-
     written: list[int] = []
     failed: dict[int, str] = {}
-    rows = 0
-    columns = 0
 
     if source.seasonless:
-        path = out_dir / "all.parquet"
-        if refresh or not path.exists():
-            df = _flatten_nested(loader(**source.kwargs))
-            df.write_parquet(path)
-            log.info("%-18s %8d rows", source.table, df.height)
-        return SourceResult(source.table, 0, 0, [], {}, time.monotonic() - started)
+        targets = [(None, out_dir / "all.parquet")]
+    else:
+        targets = [(s, _season_path(source, s)) for s in config.season_range(source.floor)]
 
-    for season in config.season_range(source.floor):
-        path = _season_path(source, season)
-        if path.exists() and not refresh:
-            written.append(season)
+    for season, path in targets:
+        stale = refresh or (
+            refresh_season is not None and season in (None, refresh_season)
+        )
+        key = season or 0
+        if path.exists() and not stale:
+            written.append(key)
             continue
         try:
-            df = _flatten_nested(loader(seasons=[season], **source.kwargs))
+            problem = write_guarded(_download(source, [season] if season else None), path)
         except Exception as exc:  # upstream 404s for seasons that don't exist yet
-            failed[season] = f"{type(exc).__name__}: {exc}"
-            log.warning("%-18s %d FAILED %s", source.table, season, exc)
-            continue
-        if df.height == 0:
-            failed[season] = "empty"
-            continue
-        df.write_parquet(path)
-        written.append(season)
-        log.info("%-18s %d %7d rows x %3d cols", source.table, season, df.height, df.width)
+            if "Season must be" in str(exc):
+                log.info("%-18s %s not published yet", source.table, season)
+                continue
+            problem = f"{type(exc).__name__}: {exc}"
+        if problem:
+            failed[key] = problem
+            log.warning("%-18s %s FAILED %s", source.table, season or "all", problem)
+        else:
+            written.append(key)
+            log.info("%-18s %s fetched", source.table, season or "all")
 
     # Row and column counts are filled in by register_source, which reads the
     # Parquet set through DuckDB's union_by_name. Counting here with a strict
     # polars scan would fail on legitimate schema drift between seasons --
     # depth_charts, for one, gains a column in 2025.
-    return SourceResult(
-        source.table, rows, columns, written, failed, time.monotonic() - started
-    )
+    return SourceResult(source.table, 0, 0, written, failed, time.monotonic() - started)
 
 
 def register_source(
@@ -176,26 +227,31 @@ def connect(read_only: bool = False) -> duckdb.DuckDBPyConnection:
     return duckdb.connect(str(config.DB_PATH), read_only=read_only)
 
 
-def build(
-    tables: list[str] | None = None, refresh: bool = False
+def fetch_all(
+    tables: list[str] | None = None,
+    refresh_all: bool = False,
+    refresh_current: bool = False,
 ) -> list[SourceResult]:
-    """Fetch and register every configured source (or a named subset)."""
+    """Download every configured source, or a named subset."""
     config.ensure_dirs()
-    selected = [s for s in SOURCES if tables is None or s.table in tables]
-    results: list[SourceResult] = []
+    known = {s.table for s in SOURCES}
+    if unknown := set(tables or ()) - known:
+        raise ValueError(f"unknown feeds: {sorted(unknown)}")
+    season = config.LAST_SEASON if refresh_current else None
+    return [
+        fetch_source(s, refresh=refresh_all, refresh_season=season)
+        for s in SOURCES
+        if tables is None or s.table in tables
+    ]
 
-    for source in selected:
-        result = fetch_source(source, refresh=refresh)
-        results.append(result)
 
+def register_all(con: duckdb.DuckDBPyConnection, results: list[SourceResult]) -> None:
+    """Load every feed that has Parquet on disk, whether or not it was fetched now."""
     by_table = {r.table: r for r in results}
-    with connect() as con:
-        for source in selected:
-            if not _parquet_dir(source).exists():
-                continue
-            rows, cols = register_source(con, source)
-            by_table[source.table].rows = rows
-            by_table[source.table].columns = cols
-            log.info("registered %-18s %9d rows x %3d cols", source.table, rows, cols)
-
-    return results
+    for source in SOURCES:
+        if not any(_parquet_dir(source).glob("*.parquet")):
+            continue
+        rows, cols = register_source(con, source)
+        if r := by_table.get(source.table):
+            r.rows, r.columns = rows, cols
+        log.info("registered %-18s %9d rows x %3d cols", source.table, rows, cols)

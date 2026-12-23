@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 1030" width="880" height="1030" role="img" aria-labelledby="t d" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif">
+<title id="t">How we test the answers</title><desc id="d">Questions with known answers each go to a fresh Claude session. The query result and the written reply are scored separately. Misses are read, the cause is fixed, and every question runs again.</desc>
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#818b98"/></marker></defs>
+<text x="8" y="34" font-size="30" fill="#1f2328" text-anchor="start" font-weight="600">How we test the answers</text>
+<text x="8" y="62" font-size="16" fill="#59636e" text-anchor="start">Real questions, checked answers, and a fix for every miss</text>
+<path d="M26 110V846" stroke="#d1d9e0" stroke-width="2"/>
+<circle cx="26" cy="110" r="18" fill="#0969da"/>
+<text x="26" y="116" font-size="18" fill="#ffffff" text-anchor="middle" font-weight="600">1</text>
+<text x="64" y="118" font-size="22" fill="#1f2328" text-anchor="start" font-weight="600">Ask questions we know the answers to</text>
+<rect x="64" y="142" width="248" height="158" rx="12" fill="#f6f8fa" stroke="#d1d9e0"/>
+<text x="80" y="168" font-size="15" fill="#1f2328" text-anchor="start" font-weight="600">Should answer</text>
+<rect x="122" y="182" width="176" height="54" rx="14" fill="#0969da" stroke="#0969da"/>
+<text x="136" y="205" font-size="14" fill="#ffffff" text-anchor="start">Who led the NFL</text>
+<text x="136" y="224" font-size="14" fill="#ffffff" text-anchor="start">in sacks in 2021?</text>
+<rect x="78" y="246" width="196" height="38" rx="14" fill="#ffffff" stroke="#d1d9e0"/>
+<text x="92" y="270" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">T.J. Watt, with 22.5</text>
+<rect x="326" y="142" width="248" height="158" rx="12" fill="#f6f8fa" stroke="#d1d9e0"/>
+<text x="342" y="168" font-size="15" fill="#1f2328" text-anchor="start" font-weight="600">Should ask back</text>
+<rect x="384" y="182" width="176" height="54" rx="14" fill="#0969da" stroke="#0969da"/>
+<text x="398" y="205" font-size="14" fill="#ffffff" text-anchor="start">How many sacks</text>
+<text x="398" y="224" font-size="14" fill="#ffffff" text-anchor="start">does Josh Allen have?</text>
+<rect x="340" y="246" width="196" height="38" rx="14" fill="#ffffff" stroke="#d1d9e0"/>
+<text x="354" y="270" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Bills QB or Jaguars DE?</text>
+<rect x="588" y="142" width="248" height="158" rx="12" fill="#f6f8fa" stroke="#d1d9e0"/>
+<text x="604" y="168" font-size="15" fill="#1f2328" text-anchor="start" font-weight="600">Should decline</text>
+<rect x="646" y="182" width="176" height="54" rx="14" fill="#0969da" stroke="#0969da"/>
+<text x="660" y="205" font-size="14" fill="#ffffff" text-anchor="start">Who won the rushing</text>
+<text x="660" y="224" font-size="14" fill="#ffffff" text-anchor="start">title in 1995?</text>
+<rect x="602" y="246" width="196" height="38" rx="14" fill="#ffffff" stroke="#d1d9e0"/>
+<text x="616" y="270" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">The data starts in 1999</text>
+<circle cx="26" cy="346" r="18" fill="#0969da"/>
+<text x="26" y="352" font-size="18" fill="#ffffff" text-anchor="middle" font-weight="600">2</text>
+<text x="64" y="354" font-size="22" fill="#1f2328" text-anchor="start" font-weight="600">Give each one a fresh Claude session</text>
+<text x="64" y="378" font-size="15" fill="#59636e" text-anchor="start">Only the NFL tools. No memory of the other questions.</text>
+<g opacity="1">
+<rect x="64.0" y="394" width="118" height="72" rx="8" fill="#ffffff" stroke="#d1d9e0"/>
+<path d="M64.0 410H182.0" stroke="#d1d9e0"/>
+<circle cx="74.0" cy="402" r="2.5" fill="#818b98"/>
+<circle cx="82.0" cy="402" r="2.5" fill="#818b98"/>
+<circle cx="90.0" cy="402" r="2.5" fill="#818b98"/>
+<rect x="110.0" y="418" width="62" height="14" rx="7" fill="#0969da" stroke="#0969da"/>
+<rect x="74.0" y="440" width="72" height="14" rx="7" fill="#d1d9e0" stroke="#d1d9e0"/>
+</g>
+<g opacity="1">
+<rect x="194.8" y="394" width="118" height="72" rx="8" fill="#ffffff" stroke="#d1d9e0"/>
+<path d="M194.8 410H312.8" stroke="#d1d9e0"/>
+<circle cx="204.8" cy="402" r="2.5" fill="#818b98"/>
+<circle cx="212.8" cy="402" r="2.5" fill="#818b98"/>
+<circle cx="220.8" cy="402" r="2.5" fill="#818b98"/>
+<rect x="240.8" y="418" width="62" height="14" rx="7" fill="#0969da" stroke="#0969da"/>
+<rect x="204.8" y="440" width="58" height="14" rx="7" fill="#d1d9e0" stroke="#d1d9e0"/>
+</g>
+<g opacity="1">
+<rect x="325.6" y="394" width="118" height="72" rx="8" fill="#ffffff" stroke="#d1d9e0"/>
+<path d="M325.6 410H443.6" stroke="#d1d9e0"/>
+<circle cx="335.6" cy="402" r="2.5" fill="#818b98"/>
+<circle cx="343.6" cy="402" r="2.5" fill="#818b98"/>
+<circle cx="351.6" cy="402" r="2.5" fill="#818b98"/>
+<rect x="371.6" y="418" width="62" height="14" rx="7" fill="#0969da" stroke="#0969da"/>
+<rect x="335.6" y="440" width="80" height="14" rx="7" fill="#d1d9e0" stroke="#d1d9e0"/>
+</g>
+<g opacity="1">
+<rect x="456.40000000000003" y="394" width="118" height="72" rx="8" fill="#ffffff" stroke="#d1d9e0"/>
+<path d="M456.40000000000003 410H574.4000000000001" stroke="#d1d9e0"/>
+<circle cx="466.40000000000003" cy="402" r="2.5" fill="#818b98"/>
+<circle cx="474.40000000000003" cy="402" r="2.5" fill="#818b98"/>
+<circle cx="482.40000000000003" cy="402" r="2.5" fill="#818b98"/>
+<rect x="502.40000000000003" y="418" width="62" height="14" rx="7" fill="#0969da" stroke="#0969da"/>
+<rect x="466.40000000000003" y="440" width="64" height="14" rx="7" fill="#d1d9e0" stroke="#d1d9e0"/>
+</g>
+<g opacity="0.6">
+<rect x="587.2" y="394" width="118" height="72" rx="8" fill="#ffffff" stroke="#d1d9e0"/>
+<path d="M587.2 410H705.2" stroke="#d1d9e0"/>
+<circle cx="597.2" cy="402" r="2.5" fill="#818b98"/>
+<circle cx="605.2" cy="402" r="2.5" fill="#818b98"/>
+<circle cx="613.2" cy="402" r="2.5" fill="#818b98"/>
+<rect x="633.2" y="418" width="62" height="14" rx="7" fill="#0969da" stroke="#0969da"/>
+<rect x="597.2" y="440" width="76" height="14" rx="7" fill="#d1d9e0" stroke="#d1d9e0"/>
+</g>
+<g opacity="0.3">
+<rect x="718.0" y="394" width="118" height="72" rx="8" fill="#ffffff" stroke="#d1d9e0"/>
+<path d="M718.0 410H836.0" stroke="#d1d9e0"/>
+<circle cx="728.0" cy="402" r="2.5" fill="#818b98"/>
+<circle cx="736.0" cy="402" r="2.5" fill="#818b98"/>
+<circle cx="744.0" cy="402" r="2.5" fill="#818b98"/>
+<rect x="764.0" y="418" width="62" height="14" rx="7" fill="#0969da" stroke="#0969da"/>
+<rect x="728.0" y="440" width="60" height="14" rx="7" fill="#d1d9e0" stroke="#d1d9e0"/>
+</g>
+<circle cx="26" cy="514" r="18" fill="#0969da"/>
+<text x="26" y="520" font-size="18" fill="#ffffff" text-anchor="middle" font-weight="600">3</text>
+<text x="64" y="522" font-size="22" fill="#1f2328" text-anchor="start" font-weight="600">Score two things separately</text>
+<rect x="64" y="546" width="379" height="252" rx="12" fill="#ddf4ff" stroke="#54aeff"/>
+<text x="84" y="582" font-size="26" fill="#0550ae" text-anchor="start" font-weight="600">Data</text>
+<text x="84" y="606" font-size="15" fill="#1f2328" text-anchor="start">Did the query return the right numbers?</text>
+<rect x="84" y="624" width="339" height="112" rx="8" fill="#ffffff" stroke="#d1d9e0"/>
+<text x="100" y="646" font-size="12" fill="#59636e" text-anchor="start">Player</text>
+<text x="368" y="646" font-size="12" fill="#59636e" text-anchor="end">Sacks</text>
+<text x="100" y="670" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">T.J. Watt</text>
+<text x="368" y="670" font-size="14" fill="#1f2328" text-anchor="end" font-weight="600">22.5</text>
+<text x="100" y="696" font-size="14" fill="#59636e" text-anchor="start">Robert Quinn</text>
+<text x="368" y="696" font-size="14" fill="#59636e" text-anchor="end">18.5</text>
+<text x="100" y="722" font-size="14" fill="#59636e" text-anchor="start">Myles Garrett</text>
+<text x="368" y="722" font-size="14" fill="#59636e" text-anchor="end">16.0</text>
+<g transform="translate(396 665) scale(1.0)"><circle r="10" fill="#1a7f37"/><path d="M-4.5 0.5L-1.5 3.5L4.5 -3" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="84" y="762" font-size="14" fill="#0550ae" text-anchor="start" font-weight="600">If this fails</text>
+<text x="84" y="782" font-size="14" fill="#1f2328" text-anchor="start">The data, a tool or the SQL is wrong.</text>
+<rect x="457" y="546" width="379" height="252" rx="12" fill="#dafbe1" stroke="#4ac26b"/>
+<text x="477" y="582" font-size="26" fill="#116329" text-anchor="start" font-weight="600">Answer</text>
+<text x="477" y="606" font-size="15" fill="#1f2328" text-anchor="start">Did Claude say it correctly?</text>
+<rect x="477" y="624" width="270" height="38" rx="14" fill="#ffffff" stroke="#d1d9e0"/>
+<text x="493" y="648" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">T.J. Watt led with 22.5 sacks.</text>
+<g transform="translate(486 681) scale(0.8)"><circle r="10" fill="#1a7f37"/><path d="M-4.5 0.5L-1.5 3.5L4.5 -3" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="504" y="686" font-size="14" fill="#1f2328" text-anchor="start">Leads with the answer</text>
+<g transform="translate(486 704) scale(0.8)"><circle r="10" fill="#1a7f37"/><path d="M-4.5 0.5L-1.5 3.5L4.5 -3" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="504" y="709" font-size="14" fill="#1f2328" text-anchor="start">Calls a tie a tie</text>
+<g transform="translate(486 727) scale(0.8)"><circle r="10" fill="#1a7f37"/><path d="M-4.5 0.5L-1.5 3.5L4.5 -3" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="504" y="732" font-size="14" fill="#1f2328" text-anchor="start">Comes from a query, not memory</text>
+<text x="477" y="762" font-size="14" fill="#116329" text-anchor="start" font-weight="600">If only this fails</text>
+<text x="477" y="782" font-size="14" fill="#1f2328" text-anchor="start">Claude misread good data.</text>
+<circle cx="26" cy="846" r="18" fill="#0969da"/>
+<text x="26" y="852" font-size="18" fill="#ffffff" text-anchor="middle" font-weight="600">4</text>
+<text x="64" y="854" font-size="22" fill="#1f2328" text-anchor="start" font-weight="600">Read the misses and fix the cause</text>
+<text x="64" y="878" font-size="15" fill="#59636e" text-anchor="start">Never change an expected answer to match a wrong reply.</text>
+<text x="64" y="912" font-size="15" fill="#1f2328" text-anchor="start" font-weight="600">A real one: “Which teams had the most takeaways in 2024?”</text>
+<rect x="64" y="926" width="338" height="44" rx="12" fill="#ffebe9" stroke="#ff8182"/>
+<g transform="translate(86 948) scale(1.0)"><circle r="10" fill="#cf222e"/><path d="M-3.5 -3.5L3.5 3.5M3.5 -3.5L-3.5 3.5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="106" y="953" font-size="15" fill="#a40e26" text-anchor="start" font-weight="600">Minnesota, with 33</text>
+<path d="M412 948L446 948" stroke="#818b98" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
+<rect x="457" y="926" width="379" height="44" rx="12" fill="#dafbe1" stroke="#4ac26b"/>
+<g transform="translate(479 948) scale(1.0)"><circle r="10" fill="#1a7f37"/><path d="M-4.5 0.5L-1.5 3.5L4.5 -3" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="499" y="953" font-size="15" fill="#116329" text-anchor="start" font-weight="600">Minnesota and Pittsburgh, tied at 33</text>
+<text x="64" y="996" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Why</text>
+<text x="112" y="996" font-size="14" fill="#1f2328" text-anchor="start">Play-by-play credits muffed punts to the wrong team.</text>
+<text x="64" y="1018" font-size="14" fill="#1f2328" text-anchor="start" font-weight="600">Fix</text>
+<text x="112" y="1018" font-size="14" fill="#1f2328" text-anchor="start">The guide now uses team stats, and the scorer now checks for ties.</text>
+<path d="M838 948H848Q858 948 858 938V231Q858 221 848 221H840" stroke="#0969da" stroke-width="2.5" fill="none"/><path d="M845 214L837 221L845 228" fill="none" stroke="#0969da" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<text transform="translate(877 500) rotate(-90)" font-size="14" font-weight="600" fill="#0550ae" text-anchor="middle">Run every question again</text>
+</svg>

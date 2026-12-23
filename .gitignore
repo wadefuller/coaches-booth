@@ -11,3 +11,9 @@ wheels/
 
 # Warehouse artifacts -- rebuildable via `uv run nflverse-qa build`
 data/
+
+# Generated from the warehouse on every build
+schema/tables/
+schema/INDEX.md
+
+evals/results/

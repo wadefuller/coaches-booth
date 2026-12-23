@@ -1,0 +1,4 @@
+run,model,stats_through,answer_ok,answer_n,data_ok,data_n,note
+20261223-112624,claude-opus-5-5,2026-12-21,42,44,36,37,both misses were scorer errors
+20261223-112926,claude-opus-5-5,2026-12-21,57,58,50,51,corrected from 58: takeaways answer was wrong but passed
+20261223-113129,claude-opus-5-5,2026-12-21,59,59,51,52,
