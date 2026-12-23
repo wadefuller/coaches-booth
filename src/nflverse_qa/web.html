@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coaches Booth</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ff7a4d'/%3E%3Cg transform='rotate(-32 16 16)'%3E%3Cpath d='M3 16C8 6 24 6 29 16C24 26 8 26 3 16Z' fill='%235c2412'/%3E%3Cpath d='M11 16h10M13 13.8v4.4M16 13.8v4.4M19 13.8v4.4' stroke='%23fff' stroke-width='1.6'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+/* One place and hour, a stadium at dusk, so the scene keeps its colours in both
+   themes. Only the answer sheet follows light and dark. */
+:root{color-scheme:light dark;--night:#0c2f3a;--chalk:#fff8ec;--coral:#ff7a4d;--turf:#1c6641;--turf2:#227449;
+--sheet:light-dark(#fff,#0d242b);--ink:light-dark(#0c2a32,#f3efe5);--soft:light-dark(#4f666b,#a3b6b8);
+--line:light-dark(#d9e1df,#26434b);--well:light-dark(#eff4f1,#143039);--bar:light-dark(#ffd3c1,#7a3a26);--bad:light-dark(#b3261e,#ffb4a4);--focus:light-dark(#0b5cad,#9fd0ff);
+--cond:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",sans-serif;--text:"Avenir Next","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--turf);color:var(--chalk);font:16px/1.55 var(--text);display:flex;flex-direction:column;overflow-x:clip}
+button,textarea{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--chalk);outline-offset:3px}
+[hidden]{display:none!important}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.in{width:min(1240px,100% - max(32px,8vw));margin-inline:auto}
+.glyphs{display:block;overflow:visible;fill:none;stroke:currentColor;stroke-width:1.3;stroke-miterlimit:3}
+
+/* the scene */
+header{position:relative;flex:none;isolation:isolate;background:var(--night);overflow:hidden}
+#scene{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.home header{min-height:min(880px,100svh);display:flex}
+.hero{display:flex;flex-direction:column;justify-content:space-between;gap:32px;padding-block:clamp(28px,6vh,68px) clamp(28px,5vh,52px)}
+h1{margin:0;width:min(600px,86%);color:var(--chalk)}
+h1 .glyphs{width:100%}h1 .glyphs+.glyphs{margin-top:clamp(14px,2.2vw,26px)}
+.fly{font:600 clamp(20px,2.2vw,27px)/1.3 var(--text);margin:clamp(24px,3vw,38px) 0 0;max-width:19em;text-shadow:0 1px 14px #0c2f3acc}
+.spin{animation:spiral 2.6s linear infinite}
+@keyframes spiral{from{transform:translateY(-62px)}to{transform:translateY(62px)}}
+
+form{display:flex;gap:10px;align-items:flex-end;background:var(--sheet);color:var(--ink);border-radius:16px;padding:10px;box-shadow:0 2px 0 #06191f55,0 22px 50px #06191f66}
+form:focus-within{outline:4px solid var(--coral)}
+textarea{flex:1;border:0;background:none;resize:none;outline:0;padding:11px 14px;font-size:20px;line-height:1.5;max-height:190px}
+textarea::placeholder{color:var(--soft);opacity:1}
+.go{border:0;border-radius:9px;min-height:52px;padding:0 30px;font-weight:700;font-size:18px;background:var(--coral);color:#0c2a32}
+.go:hover{background:#ff9068}.go.stop{background:var(--ink);color:var(--sheet)}
+.tries{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.tries button{background:#0c2f3ae0;color:var(--chalk);border:0;border-radius:24px;min-height:44px;padding:8px 18px;text-align:start;line-height:1.3;font-weight:500}
+.tries button:hover{background:var(--chalk);color:var(--night)}
+
+/* leaders, painted on the grass between yard lines */
+.lead{padding-top:clamp(40px,6vw,76px)}
+h2{font:700 clamp(34px,4.5vw,54px)/1 var(--cond);margin:0}
+.when{margin:8px 0 clamp(24px,3vw,40px);font-size:17px}
+.boards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-block:4px solid var(--chalk)}
+.board{padding:26px clamp(14px,1.7vw,28px) 34px;border-inline-start:4px solid var(--chalk);position:relative}
+.board:first-child{border-inline-start:0;padding-inline-start:max(16px,4vw)}.board:last-child{padding-inline-end:max(16px,4vw)}
+.board:nth-child(even){background:var(--turf2)}
+.board::before,.board::after{content:"";position:absolute;inset-inline:0;height:12px;background:repeating-linear-gradient(90deg,transparent 0 calc(20% - 3px),var(--chalk) calc(20% - 3px) 20%)}
+.board::before{top:0}.board::after{bottom:0}
+.board h3{font:600 17px/1.3 var(--text);margin:0 0 16px}
+.board ol{list-style:none;margin:0;padding:0}
+.board button{display:flex;width:100%;justify-content:space-between;align-items:baseline;gap:8px;min-height:40px;padding:7px 0;background:none;border:0;border-top:1px solid #fff8ec55;text-align:start;line-height:1.35}
+.board button:hover span{text-decoration:underline;text-underline-offset:3px}
+.board button span{flex:1}.board b{flex:none;font-weight:600;font-variant-numeric:tabular-nums}
+.board small{font-size:13px;white-space:nowrap}
+.board li:first-child button{display:block;border:0;padding:0 0 18px}
+.board li:first-child small{display:block;font-weight:500;font-size:15px}.board li:first-child span{display:block;font-weight:700;font-size:19px;margin-top:18px}
+.board .glyphs{height:clamp(44px,4.4vw,64px)}
+.recent{padding-block:clamp(40px,6vw,72px)}
+.past{list-style:none;margin:20px 0 0;padding:0;border-top:4px solid var(--chalk)}
+.past li{display:flex;border-bottom:1px solid #fff8ec66}
+.past button{background:none;border:0;min-height:54px;padding:10px 0;text-align:start;font-size:18px}
+.past .open{flex:1}.past button:hover{text-decoration:underline;text-underline-offset:4px}
+.past .del{padding-inline:16px 0;font-size:15px}
+/* the end zone closes the page */
+.zone{flex:none;background:#c2472a;border-top:8px solid var(--chalk);color:var(--chalk);padding:clamp(28px,5vw,64px) 0;overflow:hidden;margin-top:auto}
+.zone .glyphs{width:min(1240px,88%);margin-inline:auto}
+
+/* conversation: a sheet lying on the field */
+.top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding-block:20px 92px}
+.brand{background:none;border:0;padding:8px 0;color:var(--chalk)}.brand .glyphs{height:34px}
+.new{flex:none;white-space:nowrap;background:#0c2f3ae6;color:var(--chalk);border:0;border-radius:9px;min-height:46px;padding:0 20px;font-weight:600}.new:hover{background:var(--chalk);color:var(--night)}
+main{flex:1 0 auto;position:relative}
+.talking main{background:repeating-linear-gradient(180deg,var(--turf) 0 156px,var(--chalk) 156px 160px,var(--turf2) 160px 316px,var(--chalk) 316px 320px)}
+.marks{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.marks .glyphs{position:absolute;height:62px;color:var(--chalk)}
+.narrow{width:min(880px,100% - 32px);margin-inline:auto;position:relative}
+#talk{background:var(--sheet);color:var(--ink);border-radius:18px;margin-top:-56px;margin-bottom:28px;padding:clamp(22px,4.5vw,56px);box-shadow:0 20px 60px #06191f59;scroll-margin-top:16px;z-index:1}
+.talking :focus-visible{outline-color:var(--focus)}header :focus-visible{outline-color:var(--chalk)!important}
+.turn{scroll-margin-top:16px}
+.turn+.turn{margin-top:52px;padding-top:44px;border-top:4px solid var(--ink)}
+.turn h2{font-size:clamp(34px,5.2vw,54px);line-height:1.02;margin-bottom:22px;overflow-wrap:anywhere;white-space:pre-wrap;text-wrap:balance}
+.flight{background:var(--night);border-radius:12px;overflow:hidden;color:var(--chalk);margin-bottom:8px}
+.flight svg{display:block;width:100%}
+.flight ol{list-style:none;margin:0;padding:14px 22px 20px;font-size:17px}
+.flight li{padding:3px 0;color:#b8cdcf}.flight li:last-child{color:var(--chalk);font-weight:600}
+.ans{overflow-wrap:anywhere;font-size:17px}
+.ans>p:first-child{font-size:clamp(20px,2.5vw,25px);line-height:1.4;margin-bottom:24px}
+.ans p,.ans ul,.ans ol{margin:0 0 14px;max-width:68ch}.ans ul,.ans ol{padding-inline-start:22px}
+.ans h3{font:700 25px/1.2 var(--cond);margin:28px 0 10px}
+code{font:14px ui-monospace,Menlo,monospace;background:var(--well);padding:1px 5px;border-radius:4px}
+.scroll{overflow-x:auto;margin:0 0 24px}
+table{border-collapse:collapse;width:100%;font-size:16px;font-variant-numeric:tabular-nums}
+th,td{padding:10px 18px 10px 0;text-align:start;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:600;color:var(--soft);font-size:14px;border-bottom:3px solid var(--ink);vertical-align:bottom}
+td.n,th.n{text-align:end}td:last-child,th:last-child{padding-right:0}
+td.bar{min-width:150px;padding:5px 0}
+.bar div{display:flex;align-items:center;gap:10px}
+.bar i{flex:1;height:26px;background:linear-gradient(var(--bar),var(--bar)) 0/var(--w) 100% no-repeat}
+.bar span{font-weight:600;min-width:3.2em;text-align:end}
+tr:first-child .bar i{--bar:var(--coral)}
+.err{color:var(--bad);margin:0 0 14px;font-size:18px}
+.again,.copy{background:none;border:2px solid var(--ink);border-radius:9px;min-height:44px;padding:0 18px;font-weight:600}
+.again:hover,.copy:hover{background:var(--ink);color:var(--sheet)}
+details{background:var(--well);border-radius:12px;margin-top:12px}
+summary{cursor:pointer;padding:15px 20px;font-weight:600}
+.src{padding:2px 20px 20px}.src p{color:var(--soft);font-size:15px;margin:0 0 14px}
+.src h4{font-size:16px;margin:0 0 8px}
+pre{overflow:auto;max-height:320px;margin:0 0 12px;font:13px/1.55 ui-monospace,Menlo,monospace;background:var(--sheet);padding:14px;border-radius:8px}
+.dock{position:sticky;bottom:0;z-index:2;padding-bottom:max(18px,env(safe-area-inset-bottom));margin-top:auto}
+.dock form{border:3px solid var(--coral)}
+@media(max-width:900px){h1{width:64%}.fly{max-width:15em}}
+@media(max-width:1000px){.boards{grid-template-columns:1fr 1fr}.board,.board:first-child,.board:last-child{padding-inline:max(16px,4vw)}
+.board:nth-child(odd){border-inline-start:0}.board:nth-child(n+3){border-top:4px solid var(--chalk)}.board:last-child{grid-column:1/-1}
+.board:nth-child(even){background:none}.board:nth-child(4n+2),.board:nth-child(4n+3){background:var(--turf2)}.board .glyphs{height:66px}}
+@media(max-width:560px){.boards{display:block}.board{border-inline:0}.board+.board{border-top:4px solid var(--chalk)}.board:nth-child(n){background:none}.board:nth-child(even){background:var(--turf2)}
+.board li:nth-child(n+4){display:none}h1{width:84%}textarea{font-size:17px;padding-inline:8px}.go{padding:0 20px;font-size:17px}
+.tries{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding-inline:16px;scrollbar-width:none}.tries button{flex:none}
+.top{padding-bottom:84px}.brand .glyphs{height:auto;width:min(50vw,230px)}.top{align-items:center}.new{padding:0 14px;font-size:15px}.narrow{width:calc(100% - 20px)}th,td{padding-right:12px}td.bar{min-width:0}.bar i{display:none}table{font-size:15px}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+</style>
+</head>
+<body class="home">
+<header>
+  <svg id="scene" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0c3342"/><stop offset=".42" stop-color="#1d5a66"/><stop offset=".7" stop-color="#c98873"/><stop offset=".86" stop-color="#ff9e6b"/><stop offset="1" stop-color="#ffc98f"/></linearGradient>
+      <linearGradient id="grass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f8a4c"/><stop offset="1" stop-color="#1c6641"/></linearGradient>
+      <linearGradient id="hide" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6d2c16"/><stop offset=".55" stop-color="#9a4522"/><stop offset="1" stop-color="#d9713c"/></linearGradient>
+      <radialGradient id="glow"><stop offset="0" stop-color="#fff6d8" stop-opacity=".85"/><stop offset=".25" stop-color="#ffe9b8" stop-opacity=".32"/><stop offset="1" stop-color="#ffe9b8" stop-opacity="0"/></radialGradient>
+      <linearGradient id="trail" gradientUnits="userSpaceOnUse" x1="-80" y1="0" x2="1090" y2="0"><stop offset=".1" stop-color="#fff8ec" stop-opacity="0"/><stop offset="1" stop-color="#fff8ec"/></linearGradient>
+      <linearGradient id="hush"><stop offset=".2" stop-color="#0d333d" stop-opacity=".82"/><stop offset="1" stop-color="#0d333d" stop-opacity="0"/></linearGradient><linearGradient id="stripe" gradientUnits="userSpaceOnUse" x1="640" x2="940"><stop offset="0" stop-color="#ff7a4d" stop-opacity="0"/><stop offset="1" stop-color="#ff7a4d"/></linearGradient><clipPath id="skin"><path d="M-104 0C-62-68 62-68 104 0C62 68-62 68-104 0Z"/></clipPath>
+      <symbol id="ball" viewBox="-110 -70 220 140" overflow="visible">
+        <path d="M-104 0C-62-68 62-68 104 0C62 68-62 68-104 0Z" fill="url(#hide)"/>
+        <g clip-path="url(#skin)"><path d="M-104 0C-62-68 62-68 104 0C60-34-60-34-104 0Z" fill="#46190c" opacity=".55"/>
+          <path d="M-70-70Q-52 0-70 70M70-70Q52 0 70 70" stroke="#46190c" stroke-width="2.5" fill="none" opacity=".6"/>
+          <g class="spin"><path d="M-38 0H38M-28-10V10M-14-11V11M0-11V11M14-11V11M28-10V10" stroke="#fff8ec" stroke-width="6" stroke-linecap="round"/></g>
+          <path d="M-92 14C-50 66 50 66 92 14" stroke="#ffc08a" stroke-width="7" fill="none" opacity=".75"/></g>
+      </symbol>
+    </defs>
+    <rect y="-600" width="1600" height="601" fill="#0c3342"/><rect width="1600" height="600" fill="url(#sky)"/>
+    <g fill="#ffd9b0"><path d="M640 372q90-26 190-14t210-10q-70 34-190 32t-210-8Z" opacity=".5"/><path d="M1210 318q100-22 180-8t250-14q-90 40-220 34t-210-12Z" opacity=".42"/><path d="M-20 258q160-26 300-8t260-10q-120 38-270 32T-20 258Z" opacity=".16"/></g>
+    <circle cx="1160" cy="452" r="128" fill="#ffe7bd"/>
+    <g id="lights"></g>
+    <path id="upper" fill="#123f4a"/><path id="lower" fill="#0d333d"/><g id="crowd" fill="none" stroke-linecap="round"></g><path id="hushed" fill="url(#hush)"/><path id="ribbon" fill="none" stroke="url(#stripe)" stroke-width="7"/>
+    <rect x="-20" y="556" width="1640" height="350" fill="url(#grass)"/><g id="yards"></g>
+    <g fill="none" stroke-linejoin="round"><path d="M1160 572V470M1094 300V470H1226V300" stroke="#a8641c" stroke-width="11"/><path d="M1158 572V468M1092 300V468H1224V300" stroke="#ffd257" stroke-width="7"/></g>
+    <path d="M-80 760Q420-150 1090 176" fill="none" stroke="url(#trail)" stroke-width="5" stroke-dasharray="2 17" stroke-linecap="round"/>
+    <g id="pass"><use href="#ball" x="-127" y="-81" width="254" height="162"/></g>
+  </svg>
+  <div class="in hero" id="hero">
+    <div><h1><span class="vh" id="name"></span><span id="mark" aria-hidden="true"></span></h1><p class="fly">The best view of the numbers. Ask anything about the NFL since 1999.</p></div>
+    <div><div id="slotTop"><form id="form">
+      <textarea id="q" rows="1" maxlength="2000" aria-label="Your question" placeholder="Ask about a player or team"></textarea>
+      <button class="go" id="go" type="submit">Ask</button>
+    </form></div>
+    <div class="tries" id="tries"></div></div>
+  </div>
+  <div class="in top" id="top" hidden><button class="brand" id="home" type="button"></button><button class="new" id="new" type="button">New question</button></div>
+</header>
+<main>
+  <div class="marks" id="marks" aria-hidden="true" hidden></div>
+  <div id="start">
+    <section class="lead" id="lead" hidden><div class="in"><h2 id="leadTitle"></h2><p class="when" id="leadWhen"></p></div><div class="boards" id="boards"></div></section>
+    <section class="recent in" id="recent" hidden><h2>Your questions</h2><ul class="past" id="past"></ul></section>
+  </div>
+  <div class="narrow" id="talk" hidden></div>
+</main>
+<div class="dock" id="dock" hidden><div class="narrow" id="slotDock"></div></div>
+<footer class="zone" id="zone" aria-hidden="true"></footer>
+<script>
+{
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const NAME = "Coaches Booth";  // the wordmark, end zone and tab title all come from this
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// Block lettering like the numbers painted on a field: strokes on a 4 by 6 grid.
+const O = "1 0 3 0 4 1 4 5 3 6 1 6 0 5 0 1z", P = "0 6 0 0 3 0 4 1 4 2.5 3 3.5 0 3.5";
+const GLYPHS = { A: "0 6.65 0 1 1 0 3 0 4 1 4 6.65|0 3.7 4 3.7", B: "0 0 3 0 4 1 4 2 3 3 4 4 4 5 3 6 0 6z|0 3 3 3", C: "4 2.1 4 1 3 0 1 0 0 1 0 5 1 6 3 6 4 5 4 3.9",
+  D: "0 0 3 0 4 1 4 5 3 6 0 6z", E: "4.3 0 0 0 0 6 4.3 6|0 3 3.4 3", F: "4.3 0 0 0 0 6.65|0 3 3.4 3", G: "4 2 4 1 3 0 1 0 0 1 0 5 1 6 3 6 4 5 4 3.3 2.2 3.3",
+  H: "0 -.65 0 6.65|4 -.65 4 6.65|0 3 4 3", I: "0 -.65 0 6.65", J: "4 -.65 4 5 3 6 1 6 0 5 0 4", K: "0 -.65 0 6.65|4 -.5 .3 3.6|1.4 2.7 4 6.5", L: "0 -.65 0 6 4.2 6",
+  M: "0 6.65 0 0 2.5 3.4 5 0 5 6.65", N: "0 6.65 0 0 4 6 4 -.65", O, P: P.replace("0 6", "0 6.65"), Q: O + "|2.3 3.9 4.6 6.6", R: P.replace("0 6", "0 6.65") + "|2 3.5 4 6.6",
+  S: "4 2 4 1 3 0 1 0 0 1 0 2 1 3 3 3 4 4 4 5 3 6 1 6 0 5 0 4", T: "-.3 0 4.3 0|2 0 2 6.65", U: "0 -.65 0 5 1 6 3 6 4 5 4 -.65", V: "0 -.65 2 5.6 4 -.65", W: "0 -.65 1.3 5.6 2.5 1.5 3.7 5.6 5 -.65",
+  X: "0 -.5 4 6.5|4 -.5 0 6.5", Y: "0 -.6 2 3 4 -.6|2 3 2 6.65", Z: "0 0 4 0 0 6 4.2 6", 0: O, 1: "0 1.2 1.3 .2 1.3 6.65", 2: "0 2 0 1 1 0 3 0 4 1 4 2.4 .4 6 4.4 6",
+  3: "0 1.7 0 1 1 0 3 0 4 1 4 2 3 3 4 4 4 5 3 6 1 6 0 5 0 4.3|1.6 3 3 3", 4: "3.2 6.65 3.2 0 0 4.2 4.6 4.2", 5: "4.2 0 0 0 0 2.6 3 2.6 4 3.6 4 5 3 6 1 6 0 5 0 4.2", 6: "4 1.8 4 1 3 0 1 0 0 1 0 5 1 6 3 6 4 5 4 3.7 3 2.7 0 2.7",
+  7: "-.3 0 4 0 1.3 6.65", 8: "1 0 3 0 4 1 4 2 3 3 4 4 4 5 3 6 1 6 0 5 0 4 1 3 0 2 0 1z|1 3 3 3", 9: "0 4.2 0 5 1 6 3 6 4 5 4 1 3 0 1 0 0 1 0 2.3 1 3.3 4 3.3",
+  "&": "4 6.5 .6 1.8 .6 .8 1.4 0 2.3 0 3 .8 3 1.6 0 3.9 0 5 1 6 2.3 6 4.2 3.8", "'": "0 -.65 0 1.6", ".": "0 5.350 0 6.650", ",": "0 5.350 0 6.3 -.6 7.5", "-": "0 3 2.2 3" };
+const svg = (tag, at = {}, ...kids) => { const n = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in at) n.setAttribute(k, at[k]); n.append(...kids); return n; };
+function letters(text, depth = 0) {
+  let x = .65, d = "";
+  for (const c of String(text).toUpperCase()) {
+    const g = GLYPHS[c]; if (!g) { x += 2.4; continue; }
+    let right = 0;
+    for (const s of g.split("|")) {
+      const closed = s.endsWith("z"), v = s.replace("z", "").split(" ").map(Number);
+      d += "M"; for (let i = 0; i < v.length; i += 2) { d += `${+(x + v[i]).toFixed(2)} ${v[i + 1]} `; right = Math.max(right, Math.floor(v[i])); }
+      if (closed) d += "Z";
+    }
+    x += right + 2.05;
+  }
+  const out = svg("svg", { class: "glyphs", viewBox: `0 -.65 ${(x - 1.4).toFixed(2)} 7.3`, "aria-hidden": "true" });
+  for (let i = depth; i > 0; i--) out.append(svg("path", { d, stroke: i > depth - 2 ? "#0a2731" : "#c2472a", transform: `translate(${(i * .07).toFixed(2)} ${(i * .07).toFixed(2)})` }));
+  out.append(svg("path", { d })); return out;
+}
+
+function scenery() {
+  const C = 1160, top = x => 436 - .00017 * (x - C) ** 2, mid = x => 500 - .00009 * (x - C) ** 2;
+  const curve = f => { let d = ""; for (let x = -20; x <= 1620; x += 20) d += `${d ? "L" : "M"}${x} ${f(x).toFixed(1)}`; return d; };
+  $("upper").setAttribute("d", curve(top) + "V600H-20Z"); $("lower").setAttribute("d", curve(mid) + "V600H-20Z"); $("ribbon").setAttribute("d", curve(mid));
+  $("hushed").setAttribute("d", curve(top).split("L").slice(0, 49).join("L") + "V600H-20Z");
+  // The same crowd every time: a small seeded generator, not Math.random.
+  let seed = 1999; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const looks = [["#ff9e6b", 5], ["#fff1d6", 4.5], ["#3d8088", 5.5], ["#c2472a", 5], ["#7fb3ae", 4.5]], paths = looks.map(() => "");
+  for (let x = -10; x < 1610; x += 9) {
+    if (Math.abs((x - C) % 130) < 9) continue;  // aisles
+    for (const [a, b] of [[top(x) + 13, mid(x) - 9], [mid(x) + 14, 552]])
+      for (let y = a; y < b; y += 11) if (rnd() < .8) paths[Math.floor(rnd() * rnd() * 5 + rnd() * 1.5) % 5] += `M${(x + rnd() * 5).toFixed(1)} ${(y + rnd() * 4).toFixed(1)}h.1`;
+  }
+  looks.forEach(([stroke, w], i) => $("crowd").append(svg("path", { d: paths[i], stroke, "stroke-width": w, opacity: .72 })));
+  for (const [x, y] of [[900, 212], [1400, 190]]) {
+    const g = svg("g"), rows = svg("g", { fill: "#fffbe9" });
+    for (let i = 0; i < 15; i++) rows.append(svg("circle", { cx: x - 44 + i % 5 * 22, cy: y - 20 + Math.floor(i / 5) * 20, r: 7 }));
+    g.append(svg("path", { d: `M${x - 6} ${y}L${x - 9} 600H${x + 9}L${x + 6} ${y}Z`, fill: "#0a2731" }), svg("rect", { x: x - 60, y: y - 36, width: 120, height: 72, rx: 6, fill: "#0a2731" }), rows, svg("circle", { cx: x, cy: y, r: 190, fill: "url(#glow)" }));
+    $("lights").append(g);
+  }
+  // Yard lines run across the view and bunch up toward the far end zone.
+  const H = 532, near = [1, 1.5, 2, 2.6, 3.4, 4.4, 6, 8.5].map(n => H + 368 / n);
+  near.forEach((y, i) => {
+    const far = near[i + 1] || 566;
+    if (i % 2) $("yards").append(svg("rect", { x: -20, y: far, width: 1640, height: y - far, fill: "#fff8ec", opacity: .07 }));
+    if (i) $("yards").append(svg("rect", { x: -20, y, width: 1640, height: Math.max(1.5, (y - H) * .022), fill: "#fff8ec", opacity: .85 }));
+    for (const s of [-.42, .42]) for (let k = 1; k < 5; k++) { const v = far + (y - far) * k / 5, w = (v - H) * .09; $("yards").append(svg("rect", { x: C + s * (v - H) - w / 2, y: v, width: w, height: Math.max(1, (v - H) * .016), fill: "#fff8ec", opacity: .8 })); }
+  });
+  $("yards").append(svg("rect", { x: -20, y: 556, width: 1640, height: 14, fill: "#c2472a" }));
+  const path = "M-80 760Q420-150 1090 176";
+  if (still) $("pass").setAttribute("transform", "translate(1090 176) rotate(26)");
+  else $("pass").append(svg("animateMotion", { path, dur: "1.7s", fill: "freeze", rotate: "auto", calcMode: "spline", keyTimes: "0;1", keyPoints: "0;1", keySplines: ".2 .6 .3 1" }));
+}
+// Which part of the scene shows: the whole of it, a tall slice on phones, or a strip above an answer.
+const frame = () => {
+  const shape = innerWidth / $("scene").clientHeight;
+  $("scene").setAttribute("viewBox", now ? (shape < 4 ? "560 345 520 195" : "0 372 1600 200") : shape < .62 ? "840 -480 640 1380" : shape < 1.1 ? "375 -250 920 1150" : "0 0 1600 900");
+};
+
+// Shown while Claude works: pass after pass, with each lookup called out below.
+function flight() {
+  const s = svg("svg", { viewBox: "0 0 800 190", "aria-hidden": "true" }), arc = "M40 168Q400-120 760 168";
+  s.append(svg("rect", { y: 150, width: 800, height: 40, fill: "#1c6641" }));
+  for (let i = 0; i <= 20; i++) s.append(svg("rect", { x: 20 + i * 38 - 1.5, y: i % 2 ? 176 : 150, width: 3, height: i % 2 ? 14 : 40, fill: "#fff8ec", opacity: .8 }));
+  s.append(svg("path", { d: arc, fill: "none", stroke: "#fff8ec", "stroke-width": 3, "stroke-dasharray": "1 11", "stroke-linecap": "round", opacity: .55 }));
+  const b = svg("g", {}, svg("use", { href: "#ball", x: -35, y: -22, width: 70, height: 44 }));
+  if (still) b.setAttribute("transform", "translate(400 24)"); else b.append(svg("animateMotion", { path: arc, dur: "1.9s", repeatCount: "indefinite", rotate: "auto" }));
+  s.append(b); return s;
+}
+const TRIES = ["Who leads the league in sacks this year?", "Who finished as the RB18 in 2020?",
+  "When did someone last score 18 fantasy points in 4 straight games?", "Which team has the best third-down rate this season?"];
+const KEY = "nfl-questions", KEEP = 40;
+let threads = [], now = null, running = null;
+try { threads = JSON.parse(localStorage.getItem(KEY)) || []; } catch { threads = []; }
+
+const save = () => {
+  threads = threads.slice(0, KEEP);
+  // Storage can be full or blocked; the page still works without history.
+  try { localStorage.setItem(KEY, JSON.stringify(threads)); } catch {}
+};
+const isNum = s => /^[-+]?[$]?[\d,]*\.?\d+%?$/.test(String(s).replace(/\*\*/g, "").trim());
+
+function table(cols, rows) {
+  const wrap = el("div", "scroll"), t = el("table"), head = t.createTHead().insertRow(), body = t.createTBody();
+  // The last figure in a ranking also gets a bar, drawn from zero.
+  const worth = r => { const s = String(r ?? "").replace(/[*,%$]/g, "").trim(); return s && isFinite(s) ? +s : null; };
+  const num = cols.map((_, i) => rows.length > 0 && rows.every(r => !r[i] || r[i] === "NULL" || isNum(r[i])));
+  const last = cols.length - 1, vals = rows.map(r => worth(r[last])), most = Math.max(...vals);
+  const bars = num[last] && rows.length > 2 && most > 0 && vals.every(v => v === null || v >= 0) && !/rank|rnk|season|year|week|^#/i.test(cols[last]);
+  cols.forEach((c, i) => { const h = el("th", num[i] ? "n" : ""); inline(h, c); head.append(h); });
+  for (const r of rows) {
+    const tr = body.insertRow();
+    cols.forEach((_, i) => { const d = el("td", num[i] ? "n" : ""); const say = r[i] === "NULL" ? "–" : r[i] ?? "";
+      if (bars && i === last && worth(r[i]) !== null) { d.className = "n bar"; const box = el("div"), bar = el("i"), v = el("span"); bar.style.setProperty("--w", worth(r[i]) / most * 100 + "%"); inline(v, say); box.append(bar, v); d.append(box); }
+      else inline(d, say);
+      tr.append(d); });
+  }
+  wrap.tabIndex = 0; wrap.setAttribute("role", "group"); wrap.setAttribute("aria-label", "Table");
+  wrap.append(t); return wrap;
+}
+
+// Just the Markdown Claude uses in answers. Builds nodes, never HTML strings.
+function inline(node, text) {
+  const re = /\*\*(.+?)\*\*|`([^`]+)`|(?<![\w*])\*([^*\s][^*]*?)\*(?![\w*])/g;
+  let at = 0, m;
+  while ((m = re.exec(text))) {
+    node.append(text.slice(at, m.index));
+    if (m[1] != null) { const b = el("strong"); inline(b, m[1]); node.append(b); }
+    else if (m[2] != null) node.append(el("code", "", m[2]));
+    else node.append(el("em", "", m[3]));
+    at = m.index + m[0].length;
+  }
+  node.append(text.slice(at));
+}
+const cells = line => line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, "|"));
+function markdown(text) {
+  const out = document.createDocumentFragment(), L = text.split("\n");
+  const item = /^\s*(?:[-*•]|(\d+)[.)])\s+/;
+  const isTable = i => L[i].includes("|") && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(L[i + 1] || "") && L[i + 1].includes("-");
+  for (let i = 0; i < L.length;) {
+    if (!L[i].trim()) { i++; continue; }
+    if (/^\s*```/.test(L[i])) { const c = []; for (i++; i < L.length && !/^\s*```/.test(L[i]); i++) c.push(L[i]); i++; out.append(el("pre", "", c.join("\n"))); continue; }
+    if (/^#{1,6}\s/.test(L[i])) { const h = el("h3"); inline(h, L[i++].replace(/^#+\s*/, "")); out.append(h); continue; }
+    if (/^\s*(---+|\*\*\*+)\s*$/.test(L[i])) { i++; continue; }
+    if (isTable(i)) { const cols = cells(L[i]), rows = []; for (i += 2; i < L.length && L[i].includes("|"); i++) rows.push(cells(L[i])); out.append(table(cols, rows)); continue; }
+    const m = item.exec(L[i]);
+    if (m) {
+      const list = el(m[1] ? "ol" : "ul"); if (m[1]) list.start = +m[1];
+      for (; i < L.length && item.test(L[i]); i++) { const li = el("li"); inline(li, L[i].replace(item, "")); list.append(li); }
+      out.append(list); continue;
+    }
+    const p = [L[i++]];
+    while (i < L.length && L[i].trim() && !item.test(L[i]) && !/^(#{1,6}\s|\s*```)/.test(L[i]) && !isTable(i)) p.push(L[i++]);
+    const n = el("p"); inline(n, p.join(" ")); out.append(n);
+  }
+  return out;
+}
+
+function source(d) {
+  const box = el("details"), n = d.rows.length;
+  box.append(el("summary", "", n ? `See the data: ${n}${d.truncated ? "+" : ""} row${n === 1 ? "" : "s"}` : "See the search: no matching rows"));
+  const s = el("div", "src");
+  if (d.assumed) s.append(el("p", "", d.assumed.replace(/`/g, "")));
+  if (n) s.append(table(d.columns.map(c => c.replace(/_/g, " ")), d.rows));
+  if (d.sql) {
+    s.append(el("h4", "", "The query that found it"), el("pre", "", d.sql));
+    const c = el("button", "copy", "Copy query"); c.type = "button";
+    c.onclick = async () => { try { await navigator.clipboard.writeText(d.sql); c.textContent = "Copied"; } catch { c.textContent = "Couldn't copy"; } setTimeout(() => c.textContent = "Copy query", 1500); };
+    s.append(c);
+  }
+  box.append(s); return box;
+}
+
+function draw(turn, last) {
+  const n = turn.node, open = [...n.querySelectorAll("details")].map(d => d.open);
+  n.replaceChildren(el("h2", "", turn.q));
+  if (turn.busy && !turn.a) {
+    // The animation is kept between redraws, so the ball doesn't jump back.
+    if (!n.flight) { n.flight = el("div", "flight"); n.calls = el("ol"); n.calls.setAttribute("aria-live", "polite"); n.flight.append(flight(), n.calls); }
+    const said = turn.steps.length ? turn.steps : ["Reading your question"];
+    said.slice(n.calls.children.length === 1 && turn.steps.length && n.waiting ? (n.calls.replaceChildren(), 0) : n.calls.children.length).forEach(t => n.calls.append(el("li", "", t)));
+    n.waiting = !turn.steps.length; n.append(n.flight);
+  }
+  if (turn.a) { const a = el("div", "ans"); a.append(markdown(turn.a)); n.append(a); }
+  if (turn.err) {
+    n.append(el("p", "err", turn.err));
+    if (last && !turn.busy) { const b = el("button", "again", "Ask again"); b.type = "button"; b.onclick = () => { now.turns.pop(); n.remove(); ask(turn.q); }; n.append(b); }
+  }
+  if (!turn.busy) turn.data.forEach((d, i) => { const s = source(d); s.open = !!open[i]; n.append(s); });
+}
+
+const size = () => { const t = $("q"); t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; };
+function show() {
+  const talking = !!now;
+  document.body.className = talking ? "talking" : "home";
+  $("hero").hidden = $("start").hidden = $("zone").hidden = talking;
+  $("talk").hidden = $("dock").hidden = $("top").hidden = $("marks").hidden = !talking;
+  frame();
+  $(talking ? "slotDock" : "slotTop").append($("form"));
+  $("q").placeholder = talking ? "Ask a follow-up" : "Ask about a player or team";
+  size();
+  if (!talking) { past(); return; }
+  $("talk").replaceChildren(...now.turns.map((t, i) => {
+    Object.defineProperty(t, "node", { value: el("article", "turn"), writable: true, configurable: true, enumerable: false });
+    draw(t, i === now.turns.length - 1); return t.node;
+  }));
+}
+
+function past() {
+  $("recent").hidden = !threads.length;
+  $("past").replaceChildren(...threads.map(t => {
+    const li = el("li"), o = el("button", "open", t.turns[0].q), d = el("button", "del", "Remove");
+    o.type = d.type = "button"; d.setAttribute("aria-label", "Remove: " + t.turns[0].q);
+    o.onclick = () => { now = t; show(); scrollTo(0, 0); };
+    d.onclick = () => { threads = threads.filter(x => x !== t); save(); past(); };
+    li.append(o, d); return li;
+  }));
+}
+
+function busy(on) { const g = $("go"); g.textContent = on ? "Stop" : "Ask"; g.classList.toggle("stop", on); }
+
+async function ask(q) {
+  q = q.trim(); if (!q || running) return;
+  if (!now) now = { session: null, turns: [] };
+  const thread = now, turn = { q, a: "", steps: [], err: "", data: [], busy: true }, stop = new AbortController();
+  thread.turns.push(turn);
+  threads = [thread, ...threads.filter(t => t !== thread)];
+  running = stop; busy(true); $("q").value = ""; show();
+  if (thread.turns.length > 1) turn.node.scrollIntoView({ block: "start" }); else scrollTo(0, 0);
+  let due = 0;
+  const paint = () => { if (!due) due = requestAnimationFrame(() => { due = 0; if (now === thread) draw(turn, true); }); };
+  const take = ev => {
+    if (ev.type === "text") turn.a += ev.text;
+    // Anything written before a lookup was only thinking aloud.
+    else if (ev.type === "step") { if (turn.steps.at(-1) !== ev.text) turn.steps.push(ev.text); turn.a = ""; }
+    else if (ev.type === "data") turn.data.push({ columns: ev.columns, rows: ev.rows, assumed: ev.assumed, sql: ev.sql, truncated: ev.truncated });
+    else if (ev.type === "error") turn.err = ev.text;
+    else if (ev.type === "done") { turn.a = ev.text; thread.session = ev.session; turn.done = true; }
+    else return;
+    paint();
+  };
+  try {
+    const r = await fetch("/api/ask", { method: "POST", signal: stop.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: q, session: thread.session }) });
+    if (!r.ok) throw new Error((await r.json()).error);
+    const read = r.body.pipeThrough(new TextDecoderStream()).getReader(); let buf = "";
+    for (;;) {
+      const { value, done } = await read.read(); if (done) break;
+      buf += value; const parts = buf.split("\n"); buf = parts.pop();
+      for (const p of parts) if (p) take(JSON.parse(p));
+    }
+    if (!turn.done && !turn.err) turn.err = "The connection dropped before the answer finished.";
+  } catch (e) {
+    turn.err = stop.signal.aborted ? "Stopped." : e instanceof TypeError ? "Can't reach the server. Check that `nflverse-qa ui` is still running." : e.message;
+  }
+  delete turn.busy; delete turn.steps; running = null; busy(false); save();
+  if (now === thread) { cancelAnimationFrame(due); draw(turn, true); }
+}
+
+const goHome = () => { if (running) running.abort(); now = null; show(); scrollTo(0, 0); $("q").focus(); };
+$("q").oninput = size;
+$("q").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!running) ask($("q").value); } };
+$("form").onsubmit = e => { e.preventDefault(); running ? running.abort() : ask($("q").value); };
+$("new").onclick = $("home").onclick = goHome;
+$("tries").append(...TRIES.map(t => { const b = el("button", "", t); b.type = "button"; b.onclick = () => ask(t); return b; }));
+
+document.title = $("name").textContent = NAME; $("home").setAttribute("aria-label", NAME + ", home");
+$("mark").append(...NAME.split(" ").map(w => letters(w, 7))); $("home").append(letters(NAME)); $("zone").append(letters(NAME));
+[10, 20, 30, 40, 50, 40, 30, 20, 10, 20, 30, 40, 50, 40].forEach((n, i) => ["left", "right"].forEach(side => { const g = letters(n); g.style.cssText = `top:${i * 320 + 206}px;${side}:max(20px,calc(50% - 600px))`; $("marks").append(g); }));
+scenery(); show(); $("q").focus({ preventScroll: true }); addEventListener("resize", () => { size(); frame(); });
+fetch("/api/home").then(r => r.ok ? r.json() : null).then(h => {
+  if (!h || !h.boards.length) return;
+  const [y, m, d] = h.through.split("-").map(Number);
+  $("leadTitle").textContent = `Who leads ${h.season}`;
+  $("leadWhen").textContent = `Regular season, with stats through ${new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}`;
+  $("boards").replaceChildren(...h.boards.map(b => {
+    const box = el("div", "board"), ol = el("ol"); box.append(el("h3", "", b.title), ol);
+    for (const r of b.rows) {
+      const li = el("li"), who = el("span", "", r.player + " "); who.append(el("small", "", r.team || ""));
+      const shown = Number(r.value).toLocaleString("en-US", { maximumFractionDigits: 1 });
+      const b = el("button"), first = !ol.children.length, v = first ? letters(shown) : el("b", "", shown); b.type = "button";
+      if (first) b.setAttribute("aria-label", `${r.player}, ${r.team || ""}, ${shown}`);
+      b.title = `Ask about ${r.player}'s season`; b.onclick = () => ask(`How is ${r.player}'s ${h.season} season going?`);
+      b.append(...(first ? [v, who] : [who, v])); li.append(b); ol.append(li);
+    }
+    return box;
+  }));
+  $("lead").hidden = false;
+}).catch(() => {});
+}
+</script>
+</body>
+</html>

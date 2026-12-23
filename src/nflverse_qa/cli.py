@@ -165,6 +165,12 @@ def cmd_sql(args) -> int:
     return 0
 
 
+def cmd_ui(args) -> int:
+    from . import web
+
+    return web.serve(args.port, open_browser=not args.no_open)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="nflverse-qa")
     parser.add_argument("-v", "--verbose", action="store_true")
@@ -188,6 +194,11 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("ask", help="ask a natural-language question")
     p.add_argument("question")
     p.set_defaults(func=cmd_ask)
+
+    p = sub.add_parser("ui", help="open a local web page for asking questions")
+    p.add_argument("--port", type=int, default=8770)
+    p.add_argument("--no-open", action="store_true", help="don't open the browser")
+    p.set_defaults(func=cmd_ui)
 
     p = sub.add_parser("verify-exemplars", help="execute every prompt exemplar and metric")
     p.set_defaults(func=cmd_verify_exemplars)

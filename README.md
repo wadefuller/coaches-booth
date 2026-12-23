@@ -71,6 +71,22 @@ every tool once, for both the server and the `ask` agent loop.
 
 To disconnect it, run `claude mcp remove nfl-stats -s user`.
 
+## Coaches Booth: asking from a web page
+
+```bash
+uv run nflverse-qa ui
+```
+
+This opens a page at http://localhost:8770 where you type a question, watch the
+lookup happen, and get the answer with the data and query behind it. You can ask
+follow-ups, stop an answer, and go back to earlier questions, which are kept in
+your browser. The home screen shows this season's leaders.
+
+It needs the `claude` command line tool, signed in, and uses your Claude plan. It
+works only on this computer. `web.py` is the server and `web.html` the whole
+page; there is nothing to install or build. Follow-ups resume Claude sessions
+that run in `~/.cache/nflverse-qa`.
+
 ## Staying current
 
 `uv run nflverse-qa refresh` re-downloads the current season and rebuilds in
