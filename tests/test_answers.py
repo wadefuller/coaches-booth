@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from nflverse_qa import answers, config, metrics, tools
+from coaches_booth import answers, config, metrics, tools
 
 pytestmark = pytest.mark.skipif(not config.DB_PATH.exists(), reason="no warehouse")
 

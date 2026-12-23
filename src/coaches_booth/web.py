@@ -1,4 +1,4 @@
-"""Coaches Booth, a local web page for asking questions: `uv run nflverse-qa ui`.
+"""Coaches Booth, a local web page for asking questions: `coaches-booth`.
 
 The page posts a question here. This server runs the signed-in `claude` command
 line tool with only the nfl-stats tools, and streams back what it is doing, the
@@ -25,7 +25,7 @@ from collections.abc import Iterable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import answers, config, tools
+from . import answers, config, tools, warehouse
 
 PORT = 8770
 TIMEOUT = 240
@@ -37,7 +37,7 @@ PREFIX = "mcp__nfl-stats__"
 PING = '{"type": "ping"}'
 # Follow-up questions resume a Claude session, which is tied to its folder. This
 # one is outside any project, so no CLAUDE.md is picked up.
-SESSION_DIR = Path.home() / ".cache" / "nflverse-qa"
+SESSION_DIR = Path.home() / ".cache" / "coaches-booth"
 HOME_BOARDS = [("passing_yards", "Passing yards"), ("rushing_yards", "Rushing yards"),
                ("receiving_yards", "Receiving yards"), ("sacks", "Sacks"),
                ("fantasy_points", "Half-PPR points")]
@@ -131,6 +131,8 @@ def translate(lines: Iterable[str]) -> Iterator[dict]:
                 why = ev.get("result") or " ".join(map(str, ev.get("errors") or []))
                 if "No conversation found" in why:
                     why = "This conversation can't be continued any more. Start a new question."
+                if "/login" in why:
+                    why = "Claude isn't signed in. Run `claude auth login` in a terminal, then ask again."
                 yield {"type": "error", "text": why
                        or "Claude stopped before it finished. Try again."}
             else:
@@ -141,8 +143,8 @@ def translate(lines: Iterable[str]) -> Iterator[dict]:
 # -- running Claude ----------------------------------------------------------
 
 def command(session: str | None) -> list[str]:
-    server = {"command": sys.executable, "args": ["-m", "nflverse_qa.mcp_server"],
-              "env": {"NFLVERSE_QA_DB": str(config.DB_PATH)}}
+    server = {"command": sys.executable, "args": ["-m", "coaches_booth.mcp_server"],
+              "env": {"COACHES_BOOTH_DB": str(config.DB_PATH)}}
     cmd = ["claude", "-p", "--mcp-config", json.dumps({"mcpServers": {"nfl-stats": server}}),
            "--strict-mcp-config", "--tools", "", "--allowedTools", "mcp__nfl-stats",
            "--output-format", "stream-json", "--include-partial-messages", "--verbose"]
@@ -153,7 +155,7 @@ def ask(question: str, session: str | None) -> Iterator[dict]:
     """Events for one question. Closing the generator stops Claude."""
     if not shutil.which("claude"):
         yield {"type": "error", "text": "The `claude` command line tool isn't installed. "
-               "Install Claude Code, sign in with `claude auth login`, then ask again."}
+               "Install Claude Code from claude.com/claude-code, sign in with `claude auth login`, then ask again."}
         return
     SESSION_DIR.mkdir(parents=True, exist_ok=True)
     proc = subprocess.Popen(
@@ -217,6 +219,48 @@ def ask(question: str, session: str | None) -> Iterator[dict]:
             proc.kill()
 
 
+# -- getting and updating the data -------------------------------------------
+
+class Setup:
+    """One build at a time, run from the page: the first download and updates."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.stage, self.done, self.total, self.error = "", 0, 0, ""
+
+    def status(self) -> dict:
+        return {"ready": config.DB_PATH.exists(), "claude": bool(shutil.which("claude")),
+                "stage": self.stage, "done": self.done, "total": self.total,
+                "error": self.error}
+
+    def start(self) -> None:
+        with self._lock:
+            if self.stage:
+                return
+            self.stage, self.done, self.total, self.error = "download", 0, 1, ""
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _tell(self, stage: str, done: int, total: int) -> None:
+        self.stage, self.done, self.total = stage, done, total
+
+    def _run(self) -> None:
+        try:
+            # Files already on disk are kept, so a retry picks up where it stopped.
+            report = warehouse.build(refresh_current=config.DB_PATH.exists(), progress=self._tell)
+            if not report.published:
+                self.error = ("The new data didn't pass its checks, so it wasn't used: "
+                              + "; ".join(report.failures)[:300])
+        except warehouse.AlreadyRunning:
+            self.error = "An update is already running in another window. Try again in a few minutes."
+        except Exception as exc:
+            self.error = f"The download stopped: {exc}. Check your connection and try again."
+        finally:
+            self.stage = ""
+
+
+SETUP = Setup()
+
+
 # -- the page's own data -----------------------------------------------------
 
 def home() -> dict:
@@ -269,6 +313,8 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.partition("?")[0]
         if path == "/":
             return self._send(200, "text/html; charset=utf-8", PAGE.read_bytes())
+        if path == "/api/setup":
+            return self._json(200, SETUP.status())
         if path == "/api/home":
             try:
                 return self._json(200, home())
@@ -281,6 +327,9 @@ class Handler(BaseHTTPRequestHandler):
         # which this server never grants.
         if not self._trusted() or self.headers.get("Content-Type") != "application/json":
             return self._json(403, {"error": "Ask from the page itself."})
+        if self.path == "/api/setup":
+            SETUP.start()
+            return self._json(200, SETUP.status())
         if self.path != "/api/ask":
             return self._json(404, {"error": "Not found."})
         try:

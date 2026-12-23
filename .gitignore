@@ -9,11 +9,10 @@ wheels/
 # Virtual environments
 .venv
 
-# Warehouse artifacts -- rebuildable via `uv run nflverse-qa build`
+# Warehouse artifacts -- rebuildable via `uv run coaches-booth build`
 data/
 
-# Generated from the warehouse on every build
-schema/tables/
-schema/INDEX.md
+# Generated live site
+_site/
 
 evals/results/

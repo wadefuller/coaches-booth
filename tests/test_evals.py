@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from nflverse_qa import config, tools
+from coaches_booth import config, tools
 
 sys.path.insert(0, str(config.PROJECT_ROOT / "evals"))
 import run  # noqa: E402

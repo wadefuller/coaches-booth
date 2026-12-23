@@ -224,8 +224,8 @@ def describe_table(con: duckdb.DuckDBPyConnection, name: str) -> str:
     Serves the generated per-table doc so on-demand detail can never drift from
     the inline schema -- both come from the same build.
     """
-    path = config.SCHEMA_DIR / "tables" / f"{name}.md"
+    path = config.REFERENCE_DIR / "tables" / f"{name}.md"
     if not path.exists():
-        known = ", ".join(sorted(p.stem for p in (config.SCHEMA_DIR / "tables").glob("*.md")))
+        known = ", ".join(sorted(p.stem for p in (config.REFERENCE_DIR / "tables").glob("*.md")))
         return f"No such relation {name!r}. Available: {known}"
     return Path(path).read_text()

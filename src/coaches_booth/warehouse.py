@@ -21,6 +21,7 @@ import fcntl
 import json
 import logging
 import os
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -55,7 +56,7 @@ def _lock():
         try:
             fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise AlreadyRunning("another nflverse-qa build is running") from None
+            raise AlreadyRunning("another coaches-booth build is running") from None
         yield
 
 
@@ -172,21 +173,28 @@ def build(
     refresh_all: bool = False,
     refresh_current: bool = False,
     fetch: bool = True,
+    progress: Callable[[str, int, int], None] | None = None,
 ) -> BuildReport:
-    """Fetch, build in staging, gate, publish. The live file changes only on success."""
+    """Fetch, build in staging, gate, publish. The live file changes only on success.
+
+    `progress` is called with (stage, done, total) for the setup screen.
+    """
+    tell = progress or (lambda stage, done, total: None)
     report = BuildReport()
     with _lock():
-        status = _Status("nflverse_qa_refresh")
+        status = _Status("coaches_booth_refresh")
         try:
             if fetch:
                 status.write(step="fetching feeds")
-                report.feeds = ingest.fetch_all(tables, refresh_all, refresh_current)
+                report.feeds = ingest.fetch_all(
+                    tables, refresh_all, refresh_current, lambda i, n: tell("download", i, n))
             staging = config.DB_PATH.with_suffix(".staging.duckdb")
             rejected = config.DB_PATH.with_suffix(".rejected.duckdb")
             for p in (staging, Path(f"{staging}.wal"), rejected):
                 p.unlink(missing_ok=True)
 
             status.write(step="building and checking")
+            tell("build", 0, 1)
             try:
                 _populate(staging, report.feeds, report)
             except Exception as exc:

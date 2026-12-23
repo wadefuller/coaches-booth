@@ -1,6 +1,6 @@
 """Local MCP server: the warehouse as tools for Claude Code and Claude Desktop.
 
-    uv run nflverse-qa-mcp      # stdio; Claude starts it, you don't
+    coaches-booth-mcp      # stdio; Claude starts it, you don't
 
 Every call opens the warehouse afresh and closes it. The daily refresh swaps in
 a new file, and a connection held for the life of the server would keep
@@ -35,7 +35,7 @@ how current the data is when the season is in progress.
 def with_fresh_warehouse(fn: Callable[[tools.Warehouse], str]) -> str:
     if not config.DB_PATH.exists():
         return ("ERROR: no warehouse at " + str(config.DB_PATH)
-                + ". Run `uv run nflverse-qa build` in nflverse_qa.")
+                + ". Run `coaches-booth build`.")
     wh = tools.open_warehouse()
     try:
         return fn(wh)

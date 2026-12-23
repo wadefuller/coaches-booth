@@ -6,8 +6,8 @@ import duckdb
 import polars as pl
 import pytest
 
-from nflverse_qa import config, ingest, warehouse
-from nflverse_qa.sources import Source
+from coaches_booth import config, ingest, warehouse
+from coaches_booth.sources import Source
 
 
 @pytest.fixture

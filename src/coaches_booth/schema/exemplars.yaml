@@ -1,6 +1,6 @@
 # Question -> SQL exemplars for the text-to-SQL prompt.
 #
-# Every exemplar is executed by `nflverse-qa verify-exemplars` on each build.
+# Every exemplar is executed by `coaches-booth verify-exemplars` on each build.
 # An exemplar that does not run, or that returns nothing, is worse than no
 # exemplar at all -- it teaches the model a pattern that fails. Assertions
 # (`min_rows`, `expect`) pin the ones with known answers so a warehouse change

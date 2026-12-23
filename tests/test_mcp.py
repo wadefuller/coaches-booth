@@ -7,14 +7,14 @@ import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from nflverse_qa import agent, config, mcp_server, tools
+from coaches_booth import agent, config, mcp_server, tools
 
 pytestmark = pytest.mark.skipif(not config.DB_PATH.exists(), reason="no warehouse")
 
 
 def test_over_stdio():
     async def go():
-        params = StdioServerParameters(command=sys.executable, args=["-m", "nflverse_qa.mcp_server"])
+        params = StdioServerParameters(command=sys.executable, args=["-m", "coaches_booth.mcp_server"])
         async with stdio_client(params) as (r, w), ClientSession(r, w) as s:
             init = await s.initialize()
             listed = (await s.list_tools()).tools

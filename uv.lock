@@ -228,6 +228,41 @@ wheels = [
 ]
 
 [[package]]
+name = "coaches-booth"
+version = "1.0.0"
+source = { editable = "." }
+dependencies = [
+    { name = "anthropic" },
+    { name = "duckdb" },
+    { name = "mcp" },
+    { name = "nflreadpy" },
+    { name = "polars" },
+    { name = "pyarrow" },
+    { name = "pytz" },
+    { name = "pyyaml" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "anthropic", specifier = ">=0.120.2" },
+    { name = "duckdb", specifier = ">=1.5.5" },
+    { name = "mcp", specifier = ">=2.4,<3" },
+    { name = "nflreadpy", specifier = ">=0.1.5" },
+    { name = "polars", specifier = ">=1.43.2" },
+    { name = "pyarrow", specifier = ">=25.0.0" },
+    { name = "pytz", specifier = ">=2026.3.post1" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=9.2.0" }]
+
+[[package]]
 name = "colorama"
 version = "0.4.6"
 source = { registry = "https://pypi.org/simple" }
@@ -602,41 +637,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/42/8d/2fc255085896895d9
 wheels = [
     { url = "https://files.pythonhosted.org/packages/cb/80/09f76954cddbce8f796101cfa5cc15aada520168c65e66c9a7805423a47f/nflreadpy-0.1.5-py3-none-any.whl", hash = "sha256:0370aa9834118310dea734ae07960191092a657ac47a335cd5b74121b407f957", size = 30054, upload-time = "2025-11-19T14:26:23.299Z" },
 ]
-
-[[package]]
-name = "nflverse-qa"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "anthropic" },
-    { name = "duckdb" },
-    { name = "mcp" },
-    { name = "nflreadpy" },
-    { name = "polars" },
-    { name = "pyarrow" },
-    { name = "pytz" },
-    { name = "pyyaml" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "anthropic", specifier = ">=0.120.2" },
-    { name = "duckdb", specifier = ">=1.5.5" },
-    { name = "mcp", specifier = ">=2.4,<3" },
-    { name = "nflreadpy", specifier = ">=0.1.5" },
-    { name = "polars", specifier = ">=1.43.2" },
-    { name = "pyarrow", specifier = ">=25.0.0" },
-    { name = "pytz", specifier = ">=2026.3.post1" },
-    { name = "pyyaml", specifier = ">=6.0.3" },
-]
-
-[package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=9.2.0" }]
 
 [[package]]
 name = "opentelemetry-api"

@@ -1,0 +1,58 @@
+# Tests every push, and publishes the live version to GitHub Pages.
+#
+# Runs daily so the live numbers stay current. If the data fails its checks or a
+# test fails, nothing is published and yesterday's site stays up.
+name: Live site
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "15 13 * * *" # after nflverse's overnight updates
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      # Finished seasons never change, so keep them and fetch only the newest.
+      - uses: actions/cache@v6
+        with:
+          path: data/parquet
+          key: feeds-${{ github.run_id }}
+          restore-keys: feeds-
+      - run: uv sync --locked
+      - run: uv run coaches-booth refresh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: uv run pytest -q
+      - run: uv run coaches-booth export-site _site
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: _site
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: deploy

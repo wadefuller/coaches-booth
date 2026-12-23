@@ -1,7 +1,7 @@
 """Generate the schema reference the text-to-SQL prompt is built from.
 
 This emits a *skeleton* -- row counts, season coverage, dtypes, null rates, and
-enumerated values for low-cardinality columns -- into schema/tables/. Prose
+enumerated values for low-cardinality columns -- into reference/tables/ in the data folder. Prose
 column semantics get hand-written on top of it; the generated facts are the part
 that must never drift from the warehouse, so they are regenerated on every
 build rather than maintained by hand.
@@ -143,7 +143,7 @@ def write_table_doc(con: duckdb.DuckDBPyConnection, table: str, out_dir: Path) -
 
 
 def build(con: duckdb.DuckDBPyConnection) -> list[Path]:
-    out_dir = config.SCHEMA_DIR / "tables"
+    out_dir = config.REFERENCE_DIR / "tables"
     out_dir.mkdir(parents=True, exist_ok=True)
     paths = []
     for table in _table_names(con):
@@ -158,5 +158,5 @@ def build(con: duckdb.DuckDBPyConnection) -> list[Path]:
             f"- [`{table}`](tables/{table}.md) -- {n:,} rows"
             + (f" -- {src.grain}" if src and src.grain else "")
         )
-    (config.SCHEMA_DIR / "INDEX.md").write_text("\n".join(index) + "\n")
+    (config.REFERENCE_DIR / "INDEX.md").write_text("\n".join(index) + "\n")
     return paths

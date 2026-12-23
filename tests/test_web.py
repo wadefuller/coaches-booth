@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import re
 import os
 import stat
 import threading
@@ -10,7 +11,7 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from nflverse_qa import config, tools, web
+from coaches_booth import config, tools, web
 
 needs_db = pytest.mark.skipif(not config.DB_PATH.exists(), reason="no warehouse")
 
@@ -144,7 +145,8 @@ def test_page_is_served_and_self_contained(send):
     status, text = send("GET", "/")
     assert status == 200 and "<title>Coaches Booth</title>" in text
     assert "innerHTML" not in text  # answers are text, never markup
-    assert 'src="http' not in text and 'href="http' not in text
+    # Links may go elsewhere, but the page itself loads nothing from other sites.
+    assert 'src="http' not in text and not re.search(r'<(?!a )[^>]*href="http', text)
 
 
 @needs_db
@@ -154,3 +156,72 @@ def test_home_boards():
     for board in got["boards"]:
         values = [r["value"] for r in board["rows"]]
         assert values == sorted(values, reverse=True) and 1 <= len(values) <= 5
+
+
+def _wait(check, seconds=5):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if check():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+@pytest.fixture
+def setup(monkeypatch, tmp_path):
+    """A fresh Setup with no database yet; returns it and a way to fake the build."""
+    fresh = web.Setup()
+    monkeypatch.setattr(web, "SETUP", fresh)
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "nflverse.duckdb")
+    return fresh, lambda fn: monkeypatch.setattr(web.warehouse, "build", fn)
+
+
+def test_first_run_reports_progress_then_ready(send, setup):
+    fresh, build = setup
+    go, calls = threading.Event(), []
+
+    def fake(refresh_current, progress):
+        calls.append(refresh_current)
+        progress("download", 3, 10)
+        go.wait(5)
+        config.DB_PATH.touch()
+        return web.warehouse.BuildReport(published=True)
+
+    build(fake)
+    assert json.loads(send("GET", "/api/setup")[1])["ready"] is False
+    ok = {"Content_Type": "application/json"}
+    send("POST", "/api/setup", "{}", **ok)
+    assert _wait(lambda: fresh.done == 3)
+    send("POST", "/api/setup", "{}", **ok)  # a second press must not start a second build
+    status = json.loads(send("GET", "/api/setup")[1])
+    assert (status["stage"], status["done"], status["total"]) == ("download", 3, 10)
+    go.set()
+    assert _wait(lambda: not fresh.stage)
+    assert fresh.status()["ready"] and not fresh.error and calls == [False]
+
+
+def test_failed_setup_says_why_and_can_retry(setup):
+    fresh, build = setup
+
+    def offline(**kw):
+        raise OSError("no network")
+
+    build(offline)
+    fresh.start()
+    assert _wait(lambda: not fresh.stage) and "no network" in fresh.error
+    build(lambda **kw: web.warehouse.BuildReport(failures=["duplicate keys"]))
+    fresh.start()
+    assert _wait(lambda: not fresh.stage) and "duplicate keys" in fresh.error
+    assert not fresh.status()["ready"]
+
+
+def test_other_sites_cannot_start_a_download(send, setup):
+    assert send("POST", "/api/setup", "{}", Origin="http://evil.test", Content_Type="application/json")[0] == 403
+    assert send("POST", "/api/setup", "{}", Content_Type="text/plain")[0] == 403
+    assert not setup[0].stage
+
+
+def test_shared_links_only_work_on_the_live_site():
+    page = web.PAGE.read_text()
+    live, installed = page.split("if (LIVE) {\n  const a")[1].split("} else get(")
+    assert 'get("q")' in live and 'get("q")' not in installed

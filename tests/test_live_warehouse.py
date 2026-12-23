@@ -2,7 +2,7 @@
 
 import pytest
 
-from nflverse_qa import config, exemplars, prompt, tools
+from coaches_booth import config, exemplars, prompt, tools
 
 pytestmark = pytest.mark.skipif(not config.DB_PATH.exists(), reason="no warehouse")
 

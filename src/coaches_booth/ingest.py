@@ -18,7 +18,9 @@ from __future__ import annotations
 import json
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 import duckdb
 import nflreadpy as nfl
@@ -128,8 +130,17 @@ def _flatten_nested(df: pl.DataFrame) -> pl.DataFrame:
     )
 
 
+def _targets(source: Source) -> list[tuple[int | None, Path]]:
+    if source.seasonless:
+        return [(None, _parquet_dir(source) / "all.parquet")]
+    return [(s, _season_path(source, s)) for s in config.season_range(source.floor)]
+
+
 def fetch_source(
-    source: Source, refresh: bool = False, refresh_season: int | None = None
+    source: Source,
+    refresh: bool = False,
+    refresh_season: int | None = None,
+    tick: Callable[[], None] = lambda: None,
 ) -> SourceResult:
     """Pull one feed to Parquet. Returns per-season success/failure detail.
 
@@ -142,12 +153,8 @@ def fetch_source(
     written: list[int] = []
     failed: dict[int, str] = {}
 
-    if source.seasonless:
-        targets = [(None, out_dir / "all.parquet")]
-    else:
-        targets = [(s, _season_path(source, s)) for s in config.season_range(source.floor)]
-
-    for season, path in targets:
+    for season, path in _targets(source):
+        tick()
         stale = refresh or (
             refresh_season is not None and season in (None, refresh_season)
         )
@@ -231,18 +238,28 @@ def fetch_all(
     tables: list[str] | None = None,
     refresh_all: bool = False,
     refresh_current: bool = False,
+    progress: Callable[[int, int], None] | None = None,
 ) -> list[SourceResult]:
-    """Download every configured source, or a named subset."""
+    """Download every configured source, or a named subset. `progress` is called
+    with (files finished, files in total)."""
     config.ensure_dirs()
     known = {s.table for s in SOURCES}
     if unknown := set(tables or ()) - known:
         raise ValueError(f"unknown feeds: {sorted(unknown)}")
     season = config.LAST_SEASON if refresh_current else None
-    return [
-        fetch_source(s, refresh=refresh_all, refresh_season=season)
-        for s in SOURCES
-        if tables is None or s.table in tables
-    ]
+    wanted = [s for s in SOURCES if tables is None or s.table in tables]
+    # The web page stays open for days, and nflreadpy would hand it the copy it
+    # downloaded last time.
+    nfl.clear_cache()
+    total, started = sum(len(_targets(s)) for s in wanted), 0
+
+    def tick() -> None:
+        nonlocal started
+        if progress:
+            progress(started, total)
+        started += 1
+
+    return [fetch_source(s, refresh=refresh_all, refresh_season=season, tick=tick) for s in wanted]
 
 
 def register_all(con: duckdb.DuckDBPyConnection, results: list[SourceResult]) -> None:

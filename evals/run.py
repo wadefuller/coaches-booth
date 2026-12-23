@@ -28,10 +28,10 @@ from pathlib import Path
 
 import yaml
 
-from nflverse_qa import config, tools
+from coaches_booth import config, tools
 
 HERE = Path(__file__).parent
-BIN = config.PROJECT_ROOT / ".venv/bin/nflverse-qa-mcp"
+BIN = config.PROJECT_ROOT / ".venv/bin/coaches-booth-mcp"
 MCP = {"mcpServers": {"nfl-stats": {"command": str(BIN), "args": []}}}
 WORKERS = 12
 TIMEOUT = 180

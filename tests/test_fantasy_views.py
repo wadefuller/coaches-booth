@@ -3,7 +3,7 @@
 import duckdb
 import pytest
 
-from nflverse_qa import team_ids, views
+from coaches_booth import team_ids, views
 
 
 @pytest.fixture

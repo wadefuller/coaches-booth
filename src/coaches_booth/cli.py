@@ -1,18 +1,22 @@
 """Command line entry point.
 
-    uv run nflverse-qa build          # fetch -> register -> views -> names -> docs
-    uv run nflverse-qa refresh        # re-download the current season, then build
-    uv run nflverse-qa build --refresh --tables pbp,schedules
-    uv run nflverse-qa validate
-    uv run nflverse-qa docs
-    uv run nflverse-qa resolve "josh allen" --season 2023
-    uv run nflverse-qa sql "SELECT ..."
+    uv run coaches-booth                # open the page; the first run sets up the data
+    uv run coaches-booth build          # fetch -> register -> views -> names -> docs
+    uv run coaches-booth refresh        # re-download the current season, then build
+    uv run coaches-booth build --refresh --tables pbp,schedules
+    uv run coaches-booth validate
+    uv run coaches-booth docs
+    uv run coaches-booth resolve "josh allen" --season 2023
+    uv run coaches-booth sql "SELECT ..."
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import logging
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -70,7 +74,7 @@ def cmd_validate(args) -> int:
 def cmd_docs(args) -> int:
     with ingest.connect(read_only=True) as con:
         paths = docs.build(con)
-    print(f"wrote {len(paths)} table docs to {config.SCHEMA_DIR}/tables/")
+    print(f"wrote {len(paths)} table docs to {config.REFERENCE_DIR}/tables/")
     return 0
 
 
@@ -165,6 +169,34 @@ def cmd_sql(args) -> int:
     return 0
 
 
+def cmd_connect(args) -> int:
+    """Give Claude Code the tools, so NFL questions work there too."""
+    server = Path(sys.executable).with_name("coaches-booth-mcp")
+    if not shutil.which("claude"):
+        print("Claude Code isn't installed. Get it at https://claude.com/claude-code, "
+              "then run this again.", file=sys.stderr)
+        return 1
+    subprocess.run(["claude", "mcp", "remove", "nfl-stats", "-s", "user"], capture_output=True)
+    done = subprocess.run(["claude", "mcp", "add", "--scope", "user", "nfl-stats", "--", str(server)],
+                          capture_output=True, text=True)
+    if done.returncode:
+        print(done.stderr.strip() or done.stdout.strip(), file=sys.stderr)
+        return 1
+    print("Claude Code can now answer NFL questions in any new session.\n\n"
+          "For the Claude desktop app, add this under Settings > Developer > Edit Config:\n")
+    print(json.dumps({"mcpServers": {"nfl-stats": {"command": str(server)}}}, indent=2))
+    return 0
+
+
+def cmd_export_site(args) -> int:
+    from . import site
+
+    files = site.export(Path(args.out))
+    size = sum(f.stat().st_size for f in files) / 1e6
+    print(f"wrote {len(files)} files, {size:.1f} MB, to {args.out}")
+    return 0
+
+
 def cmd_ui(args) -> int:
     from . import web
 
@@ -172,9 +204,10 @@ def cmd_ui(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="nflverse-qa")
+    parser = argparse.ArgumentParser(prog="coaches-booth")
     parser.add_argument("-v", "--verbose", action="store_true")
-    sub = parser.add_subparsers(dest="command", required=True)
+    parser.set_defaults(func=cmd_ui, port=8770, no_open=False)
+    sub = parser.add_subparsers(dest="command")
 
     p = sub.add_parser("build", help="fetch, register, derive, document")
     p.add_argument("--tables", help="comma-separated subset")
@@ -200,6 +233,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--no-open", action="store_true", help="don't open the browser")
     p.set_defaults(func=cmd_ui)
 
+    p = sub.add_parser("connect", help="add the NFL tools to Claude Code")
+    p.set_defaults(func=cmd_connect)
+
+    p = sub.add_parser("export-site", help="write the live version as static files")
+    p.add_argument("out", nargs="?", default="_site")
+    p.set_defaults(func=cmd_export_site)
+
     p = sub.add_parser("verify-exemplars", help="execute every prompt exemplar and metric")
     p.set_defaults(func=cmd_verify_exemplars)
 
@@ -220,8 +260,8 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     _log(args.verbose or args.command in ("build", "refresh"))
-    if args.command not in ("build", "refresh") and not config.DB_PATH.exists():
-        print(f"No database at {config.DB_PATH}. Run `uv run nflverse-qa build` first.",
+    if args.command not in (None, "ui", "connect", "build", "refresh") and not config.DB_PATH.exists():
+        print(f"No database at {config.DB_PATH}. Run `coaches-booth build` first.",
               file=sys.stderr)
         return 2
     return args.func(args)
