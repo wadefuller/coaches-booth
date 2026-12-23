@@ -1,0 +1,34 @@
+# nflverse warehouse -- table index
+
+- [`combine`](tables/combine.md) -- 8,649 rows -- one row per (season, player)
+- [`contract_years`](tables/contract_years.md) -- 0 rows
+- [`contracts`](tables/contracts.md) -- 51,793 rows -- one row per player-contract
+- [`depth_charts`](tables/depth_charts.md) -- 1,423,400 rows -- one row per (season, week, team, position, depth slot)
+- [`draft_picks`](tables/draft_picks.md) -- 6,897 rows -- one row per (season, pick)
+- [`ftn_charting`](tables/ftn_charting.md) -- 185,215 rows -- one row per (nflverse_game_id, nflverse_play_id)
+- [`game_results`](tables/game_results.md) -- 7,276 rows
+- [`injuries`](tables/injuries.md) -- 90,752 rows -- one row per (season, week, team, gsis_id)
+- [`ngs_passing`](tables/ngs_passing.md) -- 5,933 rows -- one row per (season, week, player_gsis_id); week=0 is the season roll-up
+- [`ngs_receiving`](tables/ngs_receiving.md) -- 14,731 rows -- one row per (season, week, player_gsis_id); week=0 is the season roll-up
+- [`ngs_rushing`](tables/ngs_rushing.md) -- 6,059 rows -- one row per (season, week, player_gsis_id); week=0 is the season roll-up
+- [`officials`](tables/officials.md) -- 21,900 rows -- one row per (game_id, official)
+- [`participation`](tables/participation.md) -- 478,989 rows -- one row per (nflverse_game_id, play_id)
+- [`pbp`](tables/pbp.md) -- 1,279,628 rows -- one row per play (game_id, play_id)
+- [`pbp_lite`](tables/pbp_lite.md) -- 1,279,628 rows
+- [`pfr_def_week`](tables/pfr_def_week.md) -- 62,345 rows -- one row per (game_id, pfr_id)
+- [`pfr_pass_week`](tables/pfr_pass_week.md) -- 5,424 rows -- one row per (game_id, pfr_id)
+- [`pfr_rec_week`](tables/pfr_rec_week.md) -- 35,724 rows -- one row per (game_id, pfr_id)
+- [`pfr_rush_week`](tables/pfr_rush_week.md) -- 18,461 rows -- one row per (game_id, pfr_id)
+- [`player_aliases`](tables/player_aliases.md) -- 59,656 rows
+- [`player_directory`](tables/player_directory.md) -- 25,039 rows
+- [`player_game_log`](tables/player_game_log.md) -- 476,156 rows
+- [`player_season_stats`](tables/player_season_stats.md) -- 61,588 rows
+- [`player_stats_week`](tables/player_stats_week.md) -- 476,156 rows -- one row per (player_id, season, week, season_type)
+- [`players`](tables/players.md) -- 25,039 rows -- one row per gsis_id
+- [`rosters_weekly`](tables/rosters_weekly.md) -- 905,930 rows -- one row per (season, week, team, gsis_id, status)
+- [`schedules`](tables/schedules.md) -- 7,276 rows -- one row per game_id
+- [`snap_counts`](tables/snap_counts.md) -- 324,611 rows -- one row per (game_id, pfr_player_id)
+- [`team_crosswalk`](tables/team_crosswalk.md) -- 46 rows
+- [`team_season_stats`](tables/team_season_stats.md) -- 1,198 rows
+- [`team_stats_week`](tables/team_stats_week.md) -- 14,531 rows -- one row per (team, season, week, season_type)
+- [`teams`](tables/teams.md) -- 36 rows -- one row per team abbreviation

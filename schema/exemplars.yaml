@@ -1,0 +1,436 @@
+# Question -> SQL exemplars for the text-to-SQL prompt.
+#
+# Every exemplar is executed by `nflverse-qa verify-exemplars` on each build.
+# An exemplar that does not run, or that returns nothing, is worse than no
+# exemplar at all -- it teaches the model a pattern that fails. Assertions
+# (`min_rows`, `expect`) pin the ones with known answers so a warehouse change
+# that breaks them is caught rather than silently absorbed.
+#
+# tier: T1 lookup | T2 filter+aggregate | T3 join | T4 situational |
+#       T5 temporal | T6 ambiguous | T7 unanswerable
+# teaches: the specific habit this exemplar exists to demonstrate
+
+exemplars:
+
+  # ---------------------------------------------------------------- T1 -----
+  - id: t1_season_passing_yards
+    tier: T1
+    question: How many passing yards did Patrick Mahomes throw for in 2023?
+    teaches: Use player_season_stats, not summed weekly rows. Always filter season_type.
+    sql: |
+      SELECT player_display_name, season, passing_yards, passing_tds, games
+      FROM player_season_stats
+      WHERE player_id = '00-0033873' AND season = 2023 AND season_type = 'REG'
+    expect: {passing_yards: 4183}
+
+  - id: t1_team_record
+    tier: T1
+    question: What was Detroit's record in 2024?
+    teaches: team_season_stats carries W/L; season_type separates playoffs.
+    sql: |
+      SELECT team, season, wins, losses, ties, points_for, points_against
+      FROM team_season_stats
+      WHERE team = 'DET' AND season = 2024 AND season_type = 'REG'
+    expect: {wins: 15, losses: 2}
+
+  - id: t1_game_score
+    tier: T1
+    question: Who won Super Bowl LII and what was the score?
+    teaches: game_results uses game_type (not season_type); SB is a game_type value.
+    sql: |
+      SELECT season, game_type, home_team, home_score, away_team, away_score, winning_team
+      FROM game_results
+      WHERE season = 2017 AND game_type = 'SB'
+    expect: {winning_team: 'PHI'}
+
+  # ---------------------------------------------------------------- T2 -----
+  - id: t2_leaderboard
+    tier: T2
+    question: Who led the NFL in receiving yards in 2024?
+    teaches: Simple leaderboard off the season view. Order desc, limit.
+    sql: |
+      SELECT player_display_name, position, receiving_yards, receptions, targets, games
+      FROM player_season_stats
+      WHERE season = 2024 AND season_type = 'REG'
+      ORDER BY receiving_yards DESC
+      LIMIT 10
+    min_rows: 10
+
+  - id: t2_qualified_rate
+    tier: T2
+    question: Which running backs averaged the most yards per carry in 2024, minimum 100 carries?
+    teaches: Compute rates from summed components; always apply a volume qualifier.
+    sql: |
+      SELECT player_display_name, carries, rushing_yards,
+             round(rushing_yards / carries, 2) AS yards_per_carry
+      FROM player_season_stats
+      WHERE season = 2024 AND season_type = 'REG' AND position = 'RB' AND carries >= 100
+      ORDER BY yards_per_carry DESC
+      LIMIT 10
+    min_rows: 5
+
+  - id: t2_all_time_single_season
+    tier: T2
+    question: What are the highest single-season rushing yard totals since 1999?
+    teaches: Span all seasons; season_type still required or playoffs leak in.
+    sql: |
+      SELECT player_display_name, season, rushing_yards, carries
+      FROM player_season_stats
+      WHERE season_type = 'REG' AND rushing_yards IS NOT NULL
+      ORDER BY rushing_yards DESC
+      LIMIT 10
+    min_rows: 10
+
+  - id: t2_rate_stat_not_summed
+    tier: T2
+    question: Which receivers had the highest target share in 2024?
+    teaches: target_share is a rate -- player_season_stats already averages it. Never sum it.
+    sql: |
+      SELECT player_display_name, round(target_share, 3) AS target_share, targets, games
+      FROM player_season_stats
+      WHERE season = 2024 AND season_type = 'REG' AND targets >= 50
+      ORDER BY target_share DESC
+      LIMIT 10
+    min_rows: 5
+
+  # ---------------------------------------------------------------- T3 -----
+  - id: t3_draft_join
+    tier: T3
+    question: Which running backs drafted in the first round since 2020 rushed for 1000+ yards as rookies?
+    teaches: Join draft_picks to season stats on gsis_id, matching rookie season to draft season.
+    sql: |
+      SELECT d.season AS draft_year, d.round, d.pick, s.player_display_name,
+             s.rushing_yards, s.rushing_tds
+      FROM draft_picks d
+      JOIN player_season_stats s
+        ON s.player_id = d.gsis_id AND s.season = d.season
+      WHERE d.round = 1 AND d.season >= 2020 AND d.position = 'RB'
+        AND s.season_type = 'REG' AND s.rushing_yards >= 1000
+      ORDER BY s.rushing_yards DESC
+    min_rows: 1
+
+  - id: t3_snap_counts_pfr_join
+    tier: T3
+    question: Which players played the highest share of offensive snaps in 2024?
+    teaches: snap_counts keys on pfr_id, NOT gsis_id -- go through players to cross-walk.
+    sql: |
+      SELECT p.display_name, p.position,
+             round(avg(sc.offense_pct), 3) AS avg_offense_snap_pct,
+             count(*) AS games
+      FROM snap_counts sc
+      JOIN players p ON p.pfr_id = sc.pfr_player_id
+      WHERE sc.season = 2024 AND sc.game_type = 'REG'
+      GROUP BY 1, 2
+      HAVING count(*) >= 16
+      ORDER BY avg_offense_snap_pct DESC
+      LIMIT 10
+    min_rows: 5
+
+  - id: t3_opponent_context
+    tier: T3
+    question: How did Josh Allen perform at home versus on the road in 2024?
+    teaches: player_game_log already resolves venue via canon_team; never compare team codes raw.
+    sql: |
+      SELECT venue, count(*) AS games,
+             sum(passing_yards) AS passing_yards, sum(passing_tds) AS passing_tds,
+             round(avg(passing_epa), 3) AS avg_passing_epa
+      FROM player_game_log
+      WHERE player_id = '00-0034857' AND season = 2024 AND season_type = 'REG'
+      GROUP BY venue
+      ORDER BY venue
+    min_rows: 2
+
+  - id: t3_team_changes
+    tier: T3
+    question: Which players have appeared for the most different franchises since 1999?
+    teaches: Team codes differ by feed -- canon_team() collapses aliases before counting.
+    sql: |
+      SELECT player_display_name,
+             count(DISTINCT canon_team(team)) AS franchises,
+             min(season) AS first_season, max(season) AS last_season
+      FROM player_stats_week
+      WHERE season_type = 'REG'
+      GROUP BY player_id, player_display_name
+      ORDER BY franchises DESC, last_season DESC
+      LIMIT 10
+    min_rows: 10
+
+  # ---------------------------------------------------------------- T4 -----
+  # Situational play-by-play. This is where accuracy lives or dies, so the
+  # exemplars are densest here.
+  - id: t4_third_down_rate
+    tier: T4
+    question: What was Philadelphia's third down conversion rate in 2024?
+    teaches: Conversion = first_down on a third-down play. Restrict play_type to pass/run
+             so kneels, punts and penalties don't dilute the denominator.
+    sql: |
+      SELECT posteam,
+             count(*) AS third_downs,
+             sum(first_down) AS conversions,
+             round(100.0 * sum(first_down) / count(*), 1) AS convert_pct
+      FROM pbp_lite
+      WHERE season = 2024 AND season_type = 'REG'
+        AND canon_team(posteam) = 'PHI'
+        AND is_third_down AND play_type IN ('pass', 'run')
+      GROUP BY posteam
+    min_rows: 1
+
+  - id: t4_red_zone_td_rate
+    tier: T4
+    question: Which offenses were best in the red zone in 2024?
+    teaches: pbp_lite exposes is_red_zone (yardline_100 <= 20) -- don't re-derive it.
+    sql: |
+      SELECT posteam,
+             count(*) AS red_zone_plays,
+             sum(touchdown) AS touchdowns,
+             round(100.0 * sum(touchdown) / count(*), 1) AS td_pct
+      FROM pbp_lite
+      WHERE season = 2024 AND season_type = 'REG' AND is_red_zone
+        AND play_type IN ('pass', 'run')
+      GROUP BY posteam
+      HAVING count(*) >= 100
+      ORDER BY td_pct DESC
+      LIMIT 10
+    min_rows: 5
+
+  - id: t4_epa_per_play
+    tier: T4
+    question: Which quarterbacks had the best EPA per dropback in 2024?
+    teaches: EPA is per-play; average it, never sum it. Filter to dropbacks for QB rate stats.
+    sql: |
+      SELECT passer_player_name,
+             count(*) AS dropbacks,
+             round(avg(epa), 3) AS epa_per_dropback,
+             round(avg(success), 3) AS success_rate
+      FROM pbp_lite
+      WHERE season = 2024 AND season_type = 'REG'
+        AND passer_player_id IS NOT NULL AND epa IS NOT NULL
+      GROUP BY passer_player_name
+      HAVING count(*) >= 300
+      ORDER BY epa_per_dropback DESC
+      LIMIT 10
+    min_rows: 5
+
+  - id: t4_third_and_long
+    tier: T4
+    question: How do quarterbacks perform on third and long?
+    teaches: Combine a situational flag with an explicit distance filter.
+    sql: |
+      SELECT passer_player_name,
+             count(*) AS attempts,
+             round(avg(epa), 3) AS epa_per_play,
+             round(100.0 * sum(first_down) / count(*), 1) AS convert_pct
+      FROM pbp_lite
+      WHERE season = 2024 AND season_type = 'REG'
+        AND is_third_down AND ydstogo >= 7
+        AND passer_player_id IS NOT NULL AND epa IS NOT NULL
+      GROUP BY passer_player_name
+      HAVING count(*) >= 40
+      ORDER BY epa_per_play DESC
+      LIMIT 10
+    min_rows: 5
+
+  - id: t4_two_minute_drill
+    tier: T4
+    question: Who was the best two-minute quarterback in 2024?
+    teaches: is_two_minute uses half_seconds_remaining, so it covers both halves.
+    sql: |
+      SELECT passer_player_name,
+             count(*) AS plays,
+             round(avg(epa), 3) AS epa_per_play,
+             sum(pass_touchdown) AS passing_tds
+      FROM pbp_lite
+      WHERE season = 2024 AND season_type = 'REG'
+        AND is_two_minute AND passer_player_id IS NOT NULL AND epa IS NOT NULL
+      GROUP BY passer_player_name
+      HAVING count(*) >= 40
+      ORDER BY epa_per_play DESC
+      LIMIT 10
+    min_rows: 5
+
+  - id: t4_play_action
+    tier: T4
+    question: How much does play action help each offense?
+    teaches: Play action is NOT in pbp -- it is ftn_charting.is_play_action, which joins
+             to pbp on (nflverse_game_id, nflverse_play_id) and only covers 2022+.
+             Say the coverage limit in the answer.
+    sql: |
+      SELECT p.posteam,
+             count(*) FILTER (WHERE f.is_play_action) AS pa_plays,
+             round(avg(p.epa) FILTER (WHERE f.is_play_action), 3) AS pa_epa,
+             round(avg(p.epa) FILTER (WHERE NOT f.is_play_action), 3) AS non_pa_epa
+      FROM pbp p
+      JOIN ftn_charting f
+        ON f.nflverse_game_id = p.game_id AND f.nflverse_play_id = p.play_id
+      WHERE p.season = 2024 AND p.season_type = 'REG'
+        AND p.qb_dropback = 1 AND p.epa IS NOT NULL
+      GROUP BY p.posteam
+      HAVING count(*) FILTER (WHERE f.is_play_action) >= 50
+      ORDER BY pa_epa - non_pa_epa DESC
+      LIMIT 10
+    min_rows: 5
+
+  - id: t4_defense_pressure
+    tier: T4
+    question: Which defenses generated sacks at the highest rate in 2024?
+    teaches: Defensive rates group by defteam, not posteam -- easy to invert by accident.
+    sql: |
+      SELECT defteam,
+             count(*) AS dropbacks_faced,
+             sum(sack) AS sacks,
+             round(100.0 * sum(sack) / count(*), 1) AS sack_rate
+      FROM pbp_lite
+      WHERE season = 2024 AND season_type = 'REG' AND qb_dropback = 1
+      GROUP BY defteam
+      ORDER BY sack_rate DESC
+      LIMIT 10
+    min_rows: 5
+
+  - id: t4_goal_line
+    tier: T4
+    question: Which running backs were most effective inside the ten yard line?
+    teaches: Attribute the play to the right player id column -- rusher, not passer.
+    sql: |
+      SELECT rusher_player_name,
+             count(*) AS carries,
+             sum(rush_touchdown) AS rushing_tds,
+             round(100.0 * sum(rush_touchdown) / count(*), 1) AS td_rate
+      FROM pbp_lite
+      WHERE season = 2024 AND season_type = 'REG'
+        AND is_inside_ten AND rush_attempt = 1 AND rusher_player_id IS NOT NULL
+      GROUP BY rusher_player_name
+      HAVING count(*) >= 15
+      ORDER BY td_rate DESC
+      LIMIT 10
+    min_rows: 3
+
+  - id: t4_clutch
+    tier: T4
+    question: How do quarterbacks perform in the fourth quarter of one-score games?
+    teaches: is_clutch = 4th quarter and within 8 points. State the definition in the answer.
+    sql: |
+      SELECT passer_player_name,
+             count(*) AS plays,
+             round(avg(epa), 3) AS epa_per_play,
+             round(avg(wpa), 4) AS avg_wpa
+      FROM pbp_lite
+      WHERE season = 2024 AND season_type = 'REG'
+        AND is_clutch AND passer_player_id IS NOT NULL AND epa IS NOT NULL
+      GROUP BY passer_player_name
+      HAVING count(*) >= 50
+      ORDER BY epa_per_play DESC
+      LIMIT 10
+    min_rows: 3
+
+  - id: t4_pass_vs_run_split
+    tier: T4
+    question: Which teams passed most often on early downs in 2024?
+    teaches: Early-down pass rate is a tendency metric -- filter to neutral-ish game state.
+    sql: |
+      SELECT posteam,
+             count(*) AS early_down_plays,
+             round(100.0 * sum(pass_attempt) / count(*), 1) AS pass_rate
+      FROM pbp_lite
+      WHERE season = 2024 AND season_type = 'REG'
+        AND down IN (1, 2) AND play_type IN ('pass', 'run')
+        AND abs(score_differential) <= 7
+      GROUP BY posteam
+      ORDER BY pass_rate DESC
+      LIMIT 10
+    min_rows: 5
+
+  # ---------------------------------------------------------------- T5 -----
+  - id: t5_split_by_week
+    tier: T5
+    question: How did Lamar Jackson's efficiency change before and after week 8 in 2024?
+    teaches: Split a season with a CASE bucket rather than two queries, so the comparison
+             is one result set.
+    sql: |
+      SELECT CASE WHEN week <= 8 THEN 'weeks 1-8' ELSE 'weeks 9-18' END AS split,
+             count(DISTINCT week) AS games,
+             sum(passing_yards) AS passing_yards,
+             sum(passing_tds) AS passing_tds,
+             round(avg(passing_epa), 3) AS avg_passing_epa
+      FROM player_game_log
+      WHERE player_id = '00-0034796' AND season = 2024 AND season_type = 'REG'
+      GROUP BY split
+      ORDER BY split
+    min_rows: 2
+
+  - id: t5_year_over_year
+    tier: T5
+    question: Which receivers improved the most from 2023 to 2024?
+    teaches: Self-join the season view on player_id with an explicit season offset.
+    sql: |
+      SELECT a.player_display_name,
+             b.receiving_yards AS yards_2023,
+             a.receiving_yards AS yards_2024,
+             a.receiving_yards - b.receiving_yards AS change
+      FROM player_season_stats a
+      JOIN player_season_stats b
+        ON a.player_id = b.player_id AND b.season = a.season - 1
+       AND b.season_type = a.season_type
+      WHERE a.season = 2024 AND a.season_type = 'REG'
+        AND a.targets >= 50 AND b.targets >= 50
+      ORDER BY change DESC
+      LIMIT 10
+    min_rows: 5
+
+  - id: t5_career_trajectory
+    tier: T5
+    question: What does Travis Kelce's career look like season by season?
+    teaches: A career arc is the season view filtered to one player, ordered by season.
+    sql: |
+      SELECT season, games, receptions, targets, receiving_yards, receiving_tds
+      FROM player_season_stats
+      WHERE player_id = '00-0030506' AND season_type = 'REG'
+      ORDER BY season
+    min_rows: 5
+
+  - id: t5_franchise_history
+    tier: T5
+    question: How have the Rams done each season since 1999?
+    teaches: canon_team folds STL into LA, so franchise history is continuous.
+             Say so in the answer -- the team was in St. Louis for part of it.
+    sql: |
+      SELECT season, wins, losses, points_for, points_against
+      FROM team_season_stats
+      WHERE canon_team(team) = 'LA' AND season_type = 'REG'
+      ORDER BY season
+    min_rows: 20
+
+  # -------------------------------------------------- name resolution ------
+  - id: nr_ambiguous_name
+    tier: T6
+    question: How many sacks does Josh Allen have?
+    teaches: Resolve names before querying. Three players match; do not pick one silently --
+             present the candidates and ask which is meant.
+    sql: |
+      SELECT gsis_id, display_name, position, first_season, last_season, games_played
+      FROM player_aliases
+      WHERE alias = 'josh allen'
+      ORDER BY is_primary DESC, games_played DESC
+    min_rows: 2
+
+  - id: nr_renamed_player
+    tier: T6
+    question: What are Josh Hines-Allen's career sack numbers?
+    teaches: Aliases include historical names, so the current directory name and the
+             name he played under both resolve to the same gsis_id.
+    sql: |
+      SELECT DISTINCT gsis_id, display_name, position
+      FROM player_aliases
+      WHERE gsis_id = '00-0035642'
+    min_rows: 1
+
+  # ---------------------------------------------------------------- T7 -----
+  - id: t7_coverage_floor
+    tier: T7
+    question: What were snap counts in the 2005 season?
+    teaches: Check coverage before answering. snap_counts starts in 2013; an empty result
+             means "not collected", which must be said explicitly rather than reported
+             as zero snaps.
+    sql: |
+      SELECT min(season) AS first_season, max(season) AS last_season, count(*) AS rows
+      FROM snap_counts
+    expect: {first_season: 2013}
