@@ -300,3 +300,8 @@ How far to trust that number:
 ## Not yet built
 
 The chat UI.
+
+## License
+
+The code is under the [MIT License](LICENSE). The NFL data is not included; it
+downloads from [nflverse](https://github.com/nflverse), which has its own terms.
