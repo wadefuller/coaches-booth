@@ -37,6 +37,15 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: uv run pytest -q
+      # What a new user gets: the package alone, with freshly chosen library versions.
+      - name: Build the data from a clean install
+        run: |
+          uv build --wheel -o "$RUNNER_TEMP/wheel"
+          mkdir -p "$RUNNER_TEMP/user/data" && cp -r data/parquet "$RUNNER_TEMP/user/data/"
+          cd "$RUNNER_TEMP/user"
+          uvx --isolated --from "$RUNNER_TEMP"/wheel/*.whl coaches-booth build --no-fetch
+        env:
+          COACHES_BOOTH_DATA: ${{ runner.temp }}/user/data
       - run: uv run coaches-booth export-site _site
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main'

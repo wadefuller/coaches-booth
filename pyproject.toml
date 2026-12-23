@@ -5,15 +5,17 @@ description = "Ask NFL questions in plain English; Claude answers from a local n
 license = "MIT"
 readme = "README.md"
 requires-python = ">=3.12"
+# Capped at what is tested: "uv tool install" ignores uv.lock and takes the newest
+# version allowed here, and a new major version of DuckDB has broken the build.
 dependencies = [
-    "anthropic>=0.120.2",
-    "duckdb>=1.5.5",
+    "anthropic>=0.120.2,<1",
+    "duckdb>=1.5.5,<1.6",
     "mcp>=2.4,<3",
-    "nflreadpy>=0.1.5",
-    "polars>=1.43.2",
-    "pyarrow>=25.0.0",
+    "nflreadpy>=0.1.5,<0.2",
+    "polars>=1.43.2,<2",
+    "pyarrow>=25.0.0,<26",
     "pytz>=2026.3.post1",
-    "pyyaml>=6.0.3",
+    "pyyaml>=6.0.3,<7",
 ]
 
 [build-system]
