@@ -23,8 +23,8 @@ from . import config, tools, web
 
 LIVE = Path(__file__).with_name("live")
 URL = "https://wadefuller.github.io/coaches-booth/"
-ABOUT = ("Ask who led the league, who finished as the RB18, or when someone last scored 18 "
-         "fantasy points in four straight games. Every NFL season since 1999.")
+ABOUT = ("NFL stats back to 1999. Ask who leads the league in sacks, who finished as the RB18, "
+         "or how your running back is doing.")
 # The page can't send headers from a static host, so the policy goes in the page.
 CSP = ("default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; "
        "connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'")

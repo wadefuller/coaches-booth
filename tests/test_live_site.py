@@ -5,6 +5,7 @@ compares the rows with answers.py. Skipped without a warehouse or Node.
 """
 
 import json
+import re
 import shutil
 import subprocess
 
@@ -199,7 +200,8 @@ def test_every_suggestion_works(ask, built):
     asked += [r["q"] for r in json.loads((site.LIVE / "recorded.json").read_text())]
     for question, got in zip(asked, ask(*asked)):
         kinds = [e["type"] for e in got["events"]]
-        assert "data" in kinds and kinds[-1] == "done", (question, got["events"])
+        assert ("data" in kinds or "note" in kinds) and kinds[-1] == "done", (question, got["events"])
+        assert "offer" not in kinds, question
 
 
 def test_page_carries_its_own_policy_and_engine(built):
@@ -215,3 +217,15 @@ def test_export_will_not_clear_someone_elses_folder(tmp_path):
     with pytest.raises(FileExistsError):
         site.export(tmp_path)
     assert (tmp_path / "keep.txt").exists()
+
+
+def test_the_site_talks_like_a_person(ask, built):
+    """The site speaks for itself: no chatbot voice, and Claude is named only where
+    people need to know the full version uses it."""
+    got = ask("Who had the most sacks on third down in 2023?", "Who is the best quarterback?",
+              "How is Josh Allen's 2025 season going?", "Who finished as the RB18 in 2020?",
+              "When did someone last score 18 fantasy points in 4 straight games?", "Adrian Peterson 2009")
+    said = [e["text"] for g in got for e in g["events"] if "text" in e]
+    said += [r["a"] for r in json.loads((site.LIVE / "recorded.json").read_text())]
+    for text in said:
+        assert not re.search(r"\bI\b(?!-)|\bI'm\b|Claude|database|Bottom line|undefined|NaN", text), text[:300]

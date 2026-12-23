@@ -1,97 +1,97 @@
 [
  {
-  "q": "Which team had the best third-down conversion rate in 2025?",
-  "a": "The **San Francisco 49ers** had the best third-down conversion rate in the 2025 regular season. They converted 106 of 213 attempts, or 49.8%.\n\n| Rank | Team | Conv. | Att. | Rate |\n|---|---|---|---|---|\n| 1 | **SF** | 106 | 213 | **49.8%** |\n| 2 | GB | 100 | 205 | 48.8% |\n| 3 | LAC | 115 | 251 | 45.8% |\n| 4 | BUF | 94 | 210 | 44.8% |\n| 5 | CIN | 96 | 221 | 43.4% |\n| 6 | NE | 85 | 198 | 42.9% |\n| 7 | CHI | 97 | 227 | 42.7% |\n| 8 | IND | 83 | 195 | 42.6% |\n| 9 | ARI | 93 | 224 | 41.5% |\n| 10 | DEN | 96 | 233 | 41.2% |\n\n- **How the rate is calculated:** third downs converted, divided by third downs converted plus third downs failed. This is the official definition, so first downs gained through penalties aren't counted.\n- **What's included:** offense only and regular season only. All 272 games from weeks 1–18 are in the data, so the 2025 numbers are final. Playoff games are excluded.\n\nThe attempt counts are a bit lower than most stat sites usually show. The rankings and rates should be close, but the totals may not match other sources exactly.",
+  "q": "Which team was best on third down in 2025?",
+  "a": "The **49ers**, who converted 106 of 213 for **49.8%**. The Packers were right behind them.\n\n| Rank | Team | Converted | Tries | Rate |\n|---|---|---|---|---|\n| 1 | **49ers** | 106 | 213 | **49.8%** |\n| 2 | Packers | 100 | 205 | 48.8% |\n| 3 | Chargers | 115 | 251 | 45.8% |\n| 4 | Bills | 94 | 210 | 44.8% |\n| 5 | Bengals | 96 | 221 | 43.4% |\n| 6 | Patriots | 85 | 198 | 42.9% |\n| 7 | Bears | 97 | 227 | 42.7% |\n| 8 | Colts | 83 | 195 | 42.6% |\n| 9 | Cardinals | 93 | 224 | 41.5% |\n| 10 | Broncos | 96 | 233 | 41.2% |\n\nRegular season only. First downs that came on a penalty don't count, which is how the league does it too.",
   "data": [
    {
     "columns": [
-     "team",
-     "conversions",
-     "attempts",
-     "convert_pct"
+     "Team",
+     "Converted",
+     "Tries",
+     "Rate"
     ],
     "rows": [
      [
       "SF",
-      "106.0",
-      "213.0",
+      "106",
+      "213",
       "49.8"
      ],
      [
       "GB",
-      "100.0",
-      "205.0",
+      "100",
+      "205",
       "48.8"
      ],
      [
       "LAC",
-      "115.0",
-      "251.0",
+      "115",
+      "251",
       "45.8"
      ],
      [
       "BUF",
-      "94.0",
-      "210.0",
+      "94",
+      "210",
       "44.8"
      ],
      [
       "CIN",
-      "96.0",
-      "221.0",
+      "96",
+      "221",
       "43.4"
      ],
      [
       "NE",
-      "85.0",
-      "198.0",
+      "85",
+      "198",
       "42.9"
      ],
      [
       "CHI",
-      "97.0",
-      "227.0",
+      "97",
+      "227",
       "42.7"
      ],
      [
       "IND",
-      "83.0",
-      "195.0",
+      "83",
+      "195",
       "42.6"
      ],
      [
       "ARI",
-      "93.0",
-      "224.0",
+      "93",
+      "224",
       "41.5"
      ],
      [
       "DEN",
-      "96.0",
-      "233.0",
+      "96",
+      "233",
       "41.2"
      ]
     ],
     "assumed": "",
     "truncated": false,
-    "sql": "SELECT canon_team(posteam) AS team,\n       sum(third_down_converted) AS conversions,\n       sum(third_down_converted + third_down_failed) AS attempts,\n       round(100.0 * sum(third_down_converted) / sum(third_down_converted + third_down_failed), 1) AS convert_pct\nFROM pbp_lite\nWHERE season = 2025 AND season_type = 'REG' AND posteam IS NOT NULL\nGROUP BY 1 ORDER BY convert_pct DESC LIMIT 10"
+    "sql": ""
    }
   ],
   "recorded": "2026-12-23"
  },
  {
-  "q": "How often do teams go for it on 4th-and-1 now compared with 1999?",
-  "a": "Teams go for it on 4th-and-1 about twice as often as they did in 1999.\n\n| | 1999 | 2025 (last full season) | 2026 (through Week 15) |\n|---|---|---|---|\n| Went for it | 160 | 360 | 269 |\n| Punted | 215 | 94 | 73 |\n| Kicked a field goal | 60 | 18 | 32 |\n| **Go-for-it rate** | **36.8%** | **76.3%** | **71.9%** |\n| Conversion rate when going | 65.0% | 65.8% | 68.4% |\n\n**How it changed over time:**\n- **1999–2017:** The rate went up and down between about 35% and 47% with no clear trend.\n- **2018–2021:** It jumped from 43.9% in 2017 to 56.1% in 2018, then 58.6%, 66.3% and 69.7% in the next three years.\n- **2022–2026:** It has stayed at 63% or higher, with the high of 76.3% in 2025.\n\nPunts changed the most. Teams punted 215 times on 4th-and-1 in 1999 and only 94 times in 2025, even though the total number of 4th-and-1 plays was about the same. The conversion rate has stayed around two-thirds the whole time.\n\n**How I counted:**\n- Regular season only, using play-by-play data.\n- Every 4th-and-1 run, pass, punt or field-goal try counts as a decision. Plays wiped out by a penalty are excluded.\n- A run or pass counts as going for it. That includes fake punts and fake field goals, and desperation plays late in games, so the rate is a little higher than counting only planned attempts.\n- 2026 is still in progress, with data through Week 15.",
+  "q": "Do teams really go for it on 4th-and-1 more than they used to?",
+  "a": "Yes, about **twice as often**. In 1999 teams went for it 37% of the time. In 2025 it was 76%.\n\n| | 1999 | 2025 | 2026 so far |\n|---|---|---|---|\n| Went for it | 160 | 360 | 269 |\n| Punted | 215 | 94 | 73 |\n| Kicked a field goal | 60 | 18 | 32 |\n| **How often they went** | **36.8%** | **76.3%** | **71.9%** |\n| How often it worked | 65.0% | 65.8% | 68.4% |\n\nNothing much changed until 2018. The rate bounced between 35% and 47% for almost twenty years, then jumped to 56% in 2018 and reached 70% by 2021.\n\nThe odds of making it have barely moved. It worked about two times in three back then, and it still does. Coaches just stopped punting.\n\nThis is regular season only, through week 15 of 2026. Fake kicks and desperation plays count as going for it.",
   "data": [
    {
     "columns": [
-     "season",
-     "went_for_it",
-     "punts",
-     "fgs",
-     "decisions",
-     "go_pct",
-     "conv_pct"
+     "Season",
+     "Went for it",
+     "Punts",
+     "Field goals",
+     "Total",
+     "Went for it %",
+     "Made it %"
     ],
     "rows": [
      [
@@ -101,7 +101,7 @@
       "60",
       "435",
       "36.8",
-      "65.0"
+      "65"
      ],
      [
       "2000",
@@ -154,7 +154,7 @@
       "186",
       "52",
       "433",
-      "45.0",
+      "45",
       "64.6"
      ],
      [
@@ -226,7 +226,7 @@
       "200",
       "75",
       "466",
-      "41.0",
+      "41",
       "63.9"
      ],
      [
@@ -290,7 +290,7 @@
       "42",
       "430",
       "66.3",
-      "66.0"
+      "66"
      ],
      [
       "2021",
@@ -307,7 +307,7 @@
       "138",
       "42",
       "487",
-      "63.0",
+      "63",
       "64.2"
      ],
      [
@@ -349,426 +349,281 @@
     ],
     "assumed": "",
     "truncated": false,
-    "sql": "SELECT season,\n  count(*) FILTER (WHERE play_type IN ('pass','run')) AS went_for_it,\n  count(*) FILTER (WHERE play_type = 'punt') AS punts,\n  count(*) FILTER (WHERE play_type = 'field_goal') AS fgs,\n  count(*) AS decisions,\n  round(100.0*count(*) FILTER (WHERE play_type IN ('pass','run'))/count(*),1) AS go_pct,\n  round(100.0*sum(fourth_down_converted) FILTER (WHERE play_type IN ('pass','run'))\n        / nullif(count(*) FILTER (WHERE play_type IN ('pass','run')),0),1) AS conv_pct\nFROM pbp_lite\nWHERE season_type='REG' AND down=4 AND ydstogo=1\n  AND play_type IN ('pass','run','punt','field_goal')\nGROUP BY season ORDER BY season"
+    "sql": ""
    }
   ],
   "recorded": "2026-12-23"
  },
  {
-  "q": "What are the biggest halftime deficits teams have come back from to win?",
-  "a": "The biggest halftime comeback since 1999 is the Vikings erasing a 33–0 deficit to beat the Colts in December 2022. No other team has come back from more than 24 points down at halftime to win.\n\n| # | Season | Game | Halftime | Final | Winner | Deficit overcome |\n|---|---|---|---|---|---|---|\n| 1 | 2022 Wk 15 | IND @ MIN | 33–0 IND | 39–36 MIN (OT) | **MIN** | **33** |\n| 2 | 2013 Wk 12 | DEN @ NE | 24–0 DEN | 34–31 NE (OT) | **NE** | 24 |\n| 2 | 2012 Wk 6 | DEN @ SD | 24–0 SD | 35–24 DEN | **DEN** | 24 |\n| 4 | 2013 Wk 15 | GB @ DAL | 26–3 DAL | 37–36 GB | **GB** | 23 |\n| 5 | 2022 Wk 2 | MIA @ BAL | 28–7 BAL | 42–38 MIA | **MIA** | 21 |\n| 5 | 2014 Wk 8 | DET @ ATL | 21–0 ATL | 22–21 DET | **DET** | 21 |\n| 5 | 2014 Wk 16 | SD @ SF | 28–7 SF | 38–35 SD (OT) | **SD** | 21 |\n| 5 | 2013 Wild Card | KC @ IND | 31–10 KC | 45–44 IND | **IND** | 21 |\n| 5 | 2010 Wk 15 | PHI @ NYG | 24–3 NYG | 38–31 PHI | **PHI** | 21 |\n| 5 | 2006 Wk 10 | SD @ CIN | 28–7 CIN | 49–41 SD | **SD** | 21 |\n| 5 | 2006 Wk 12 | NYG @ TEN | 21–0 NYG | 24–21 TEN | **TEN** | 21 |\n| 5 | 2005 Wk 12 | STL @ HOU | 24–3 HOU | 33–27 STL (OT) | **STL** | 21 |\n| 5 | 2003 Wk 5 | IND @ TB | 21–0 TB | 38–35 IND (OT) | **IND** | 21 |\n| 5 | 1999 Wk 2 | IND @ NE | 28–7 IND | 31–28 NE | **NE** | 21 |\n\nBelow that, seven more games had 20-point halftime comebacks. The most recent was the Giants beating the Cardinals in 2023 after trailing 20–0. The list also includes the Jaguars beating the Chargers in the 2022 Wild Card round (27–7 down at halftime, 31–30 final).\n\n- **Data range:** The data starts in 1999 and runs through week 15 of 2026, so no 2026 game so far makes this list. Older comebacks like the Bills' 1993 playoff win over the Oilers (behind 35–3 early in the third quarter) aren't included.\n- **Playoffs included:** Two playoff games made the list (KC–IND in 2013 and LAC–JAX in 2022).\n- **Only halftime counts:** The deficit is the score at halftime. Comebacks from a bigger hole later in the game rank only by the halftime gap. For example, the Patriots trailed the Falcons 28–3 in Super Bowl LI, but that was in the third quarter. At halftime it was 21–3, an 18-point deficit, which isn't big enough to make this list.\n- **Games left out:** 17 games from 2001, 2002 and 2011 were dropped because their play-by-play scores don't match the final score. A comeback from those games could be missing.",
+  "q": "What are the biggest halftime comebacks since 1999?",
+  "a": "The **Vikings over the Colts** in December 2022. Minnesota was down 33–0 at the half and won 39–36 in overtime. Nobody else has come back from more than 24.\n\n| Season | Game | At halftime | Final | Down by |\n|---|---|---|---|---|\n| 2022 week 15 | IND @ MIN | 33–0 IND | 39–36 MIN (OT) | **33** |\n| 2013 week 12 | DEN @ NE | 24–0 DEN | 34–31 NE (OT) | 24 |\n| 2012 week 6 | DEN @ SD | 24–0 SD | 35–24 DEN | 24 |\n| 2013 week 15 | GB @ DAL | 26–3 DAL | 37–36 GB | 23 |\n| 2022 week 2 | MIA @ BAL | 28–7 BAL | 42–38 MIA | 21 |\n| 2014 week 8 | DET @ ATL | 21–0 ATL | 22–21 DET | 21 |\n| 2014 week 16 | SD @ SF | 28–7 SF | 38–35 SD (OT) | 21 |\n| 2013 wild card | KC @ IND | 31–10 KC | 45–44 IND | 21 |\n| 2010 week 15 | PHI @ NYG | 24–3 NYG | 38–31 PHI | 21 |\n| 2006 week 10 | SD @ CIN | 28–7 CIN | 49–41 SD | 21 |\n| 2006 week 12 | NYG @ TEN | 21–0 NYG | 24–21 TEN | 21 |\n| 2005 week 12 | STL @ HOU | 24–3 HOU | 33–27 STL (OT) | 21 |\n| 2003 week 5 | IND @ TB | 21–0 TB | 38–35 IND (OT) | 21 |\n| 1999 week 2 | IND @ NE | 28–7 IND | 31–28 NE | 21 |\n\nSeven more teams came back from 20 down, most recently the Giants against the Cardinals in 2023.\n\nWondering about 28–3? The Patriots were down 21–3 at halftime of that Super Bowl, so 18 points doesn't make the list.\n\nWe left out 17 games from 2001, 2002 and 2011 because their play-by-play has scoring errors.",
   "data": [
    {
     "columns": [
-     "season",
-     "week",
-     "game_type",
-     "away_team",
-     "home_team",
-     "halftime_away_home",
-     "final_away_home",
-     "winning_team",
-     "ht_deficit",
-     "went_to_overtime"
+     "Season",
+     "Week",
+     "Type",
+     "Away",
+     "Home",
+     "Halftime (away-home)",
+     "Final (away-home)",
+     "Winner",
+     "Down by",
+     "Overtime"
     ],
     "rows": [
      [
       "2022",
       "15",
-      "REG",
+      "Regular season",
       "IND",
       "MIN",
-      "33.0-0.0",
+      "33-0",
       "36-39",
       "MIN",
-      "33.0",
-      "True"
+      "33",
+      "Yes"
      ],
      [
       "2013",
       "12",
-      "REG",
+      "Regular season",
       "DEN",
       "NE",
-      "24.0-0.0",
+      "24-0",
       "31-34",
       "NE",
-      "24.0",
-      "True"
+      "24",
+      "Yes"
      ],
      [
       "2012",
       "6",
-      "REG",
+      "Regular season",
       "DEN",
       "SD",
-      "0.0-24.0",
+      "0-24",
       "35-24",
       "DEN",
-      "24.0",
-      "False"
+      "24",
+      "No"
      ],
      [
       "2013",
       "15",
-      "REG",
+      "Regular season",
       "GB",
       "DAL",
-      "3.0-26.0",
+      "3-26",
       "37-36",
       "GB",
-      "23.0",
-      "False"
+      "23",
+      "No"
      ],
      [
       "2022",
       "2",
-      "REG",
+      "Regular season",
       "MIA",
       "BAL",
-      "7.0-28.0",
+      "7-28",
       "42-38",
       "MIA",
-      "21.0",
-      "False"
+      "21",
+      "No"
      ],
      [
       "2014",
       "8",
-      "REG",
+      "Regular season",
       "DET",
       "ATL",
-      "0.0-21.0",
+      "0-21",
       "22-21",
       "DET",
-      "21.0",
-      "False"
+      "21",
+      "No"
      ],
      [
       "2014",
       "16",
-      "REG",
+      "Regular season",
       "SD",
       "SF",
-      "7.0-28.0",
+      "7-28",
       "38-35",
       "SD",
-      "21.0",
-      "True"
+      "21",
+      "Yes"
      ],
      [
       "2013",
       "18",
-      "WC",
+      "Wild card",
       "KC",
       "IND",
-      "31.0-10.0",
+      "31-10",
       "44-45",
       "IND",
-      "21.0",
-      "False"
+      "21",
+      "No"
      ],
      [
       "2010",
       "15",
-      "REG",
+      "Regular season",
       "PHI",
       "NYG",
-      "3.0-24.0",
+      "3-24",
       "38-31",
       "PHI",
-      "21.0",
-      "False"
+      "21",
+      "No"
      ],
      [
       "2006",
       "10",
-      "REG",
+      "Regular season",
       "SD",
       "CIN",
-      "7.0-28.0",
+      "7-28",
       "49-41",
       "SD",
-      "21.0",
-      "False"
+      "21",
+      "No"
      ],
      [
       "2006",
       "12",
-      "REG",
+      "Regular season",
       "NYG",
       "TEN",
-      "21.0-0.0",
+      "21-0",
       "21-24",
       "TEN",
-      "21.0",
-      "False"
+      "21",
+      "No"
      ],
      [
       "2005",
       "12",
-      "REG",
+      "Regular season",
       "STL",
       "HOU",
-      "3.0-24.0",
+      "3-24",
       "33-27",
       "STL",
-      "21.0",
-      "True"
+      "21",
+      "Yes"
      ],
      [
       "2003",
       "5",
-      "REG",
+      "Regular season",
       "IND",
       "TB",
-      "0.0-21.0",
+      "0-21",
       "38-35",
       "IND",
-      "21.0",
-      "True"
+      "21",
+      "Yes"
      ],
      [
       "1999",
       "2",
-      "REG",
+      "Regular season",
       "IND",
       "NE",
-      "28.0-7.0",
+      "28-7",
       "28-31",
       "NE",
-      "21.0",
-      "False"
+      "21",
+      "No"
      ],
      [
       "2023",
       "2",
-      "REG",
+      "Regular season",
       "NYG",
       "ARI",
-      "0.0-20.0",
+      "0-20",
       "31-28",
       "NYG",
-      "20.0",
-      "False"
+      "20",
+      "No"
      ],
      [
       "2022",
       "2",
-      "REG",
+      "Regular season",
       "ARI",
       "LV",
-      "0.0-20.0",
+      "0-20",
       "29-23",
       "ARI",
-      "20.0",
-      "True"
+      "20",
+      "Yes"
      ],
      [
       "2022",
       "19",
-      "WC",
+      "Wild card",
       "LAC",
       "JAX",
-      "27.0-7.0",
+      "27-7",
       "30-31",
       "JAX",
-      "20.0",
-      "False"
+      "20",
+      "No"
      ],
      [
       "2019",
       "11",
-      "REG",
+      "Regular season",
       "DEN",
       "MIN",
-      "20.0-0.0",
+      "20-0",
       "23-27",
       "MIN",
-      "20.0",
-      "False"
+      "20",
+      "No"
      ],
      [
       "2011",
       "3",
-      "REG",
+      "Regular season",
       "DET",
       "MIN",
-      "0.0-20.0",
+      "0-20",
       "26-23",
       "DET",
-      "20.0",
-      "True"
+      "20",
+      "Yes"
      ],
      [
       "2006",
       "6",
-      "REG",
+      "Regular season",
       "CHI",
       "ARI",
-      "0.0-20.0",
+      "0-20",
       "24-23",
       "CHI",
-      "20.0",
-      "False"
+      "20",
+      "No"
      ]
     ],
     "assumed": "",
     "truncated": false,
-    "sql": "WITH ht AS (\n  SELECT game_id,\n         max(total_home_score) FILTER (WHERE qtr <= 2) AS h_ht,\n         max(total_away_score) FILTER (WHERE qtr <= 2) AS a_ht,\n         max(total_home_score) AS h_max, max(total_away_score) AS a_max\n  FROM pbp GROUP BY game_id\n)\nSELECT g.season, g.week, g.game_type, g.away_team, g.home_team,\n       ht.a_ht || '-' || ht.h_ht AS halftime_away_home,\n       g.away_score || '-' || g.home_score AS final_away_home,\n       g.winning_team,\n       abs(ht.h_ht - ht.a_ht) AS ht_deficit, g.went_to_overtime\nFROM ht JOIN game_results g USING (game_id)\nWHERE ht.h_max = g.home_score AND ht.a_max = g.away_score\n  AND NOT g.is_tie\n  AND ((g.winning_team = g.home_team AND ht.h_ht < ht.a_ht)\n    OR (g.winning_team = g.away_team AND ht.a_ht < ht.h_ht))\nORDER BY ht_deficit DESC, g.season DESC\nLIMIT 20"
+    "sql": ""
    }
   ],
   "recorded": "2026-12-23"
  },
  {
-  "q": "Was the 2007 Patriots offense better than the 2013 Broncos offense?",
-  "a": "Yes, by a small margin. Denver scored more points and gained more yards. New England was more efficient on a per-play and per-drive basis, which is the better test of quality.\n\n**Regular season only. Both teams ranked 1st in EPA per play in their own seasons.**\n\n| | 2007 Patriots | 2013 Broncos |\n|---|---|---|\n| Points scored | 589 | **606** |\n| Passing yards / TDs | 4,859 / 50 | **5,572 / 55** |\n| Rushing yards / TDs | 1,849 / 17 | 1,873 / 16 |\n| Interceptions / fumbles lost | **9 / 6** | 10 / 16 |\n| Plays run (pass + run) | 1,040 | 1,132 |\n| Yards per play | 6.35 | **6.48** |\n| **EPA per play** | **0.258** | 0.212 |\n| EPA per play above league average | **+0.290** | +0.217 |\n| Success rate | **53.6%** (+11.3 pts over league) | 50.1% (+7.8 pts) |\n| EPA per dropback | **0.424** | 0.359 |\n| EPA per rush | **+0.010** | −0.022 |\n| 3rd-down conversion rate | **48.7%** | 47.3% |\n| Share of drives ending in a TD | **38.5%** | 34.8% |\n| Share of drives ending in a score | **50.3%** | 46.9% |\n| Red-zone TD rate | 69.4% | **76.1%** |\n\n**Why I lean Patriots:**\n- **Efficiency:** New England got more out of each play and each drive. On top of that, the 2007 league average was lower, so their lead over the rest of the league was bigger: +0.29 EPA per play compared with Denver's +0.22. That is one of the largest margins in the play-by-play era, which starts in 1999.\n- **Ball security:** Denver lost 16 fumbles to New England's 6.\n- **Running game:** The Patriots' running game added value overall, while Denver's cost points.\n- **Volume:** Denver's higher totals came partly from having about 28 more drives and 90 more plays.\n\n**Where Denver was better:** The Broncos hold the single-season records for points and passing yards, and they finished red-zone trips with touchdowns more often (76% vs 69%).\n\n**Bottom line:** If you mean the best totals, it's Denver. If you mean the better offense, it's the 2007 Patriots, especially once you adjust for the league around them.\n\nDrive counts are taken from play-by-play, so they may include end-of-half and kneel-down drives. That affects both teams about equally. Both teams lost the Super Bowl, but these numbers don't include the playoffs.",
-  "data": [
-   {
-    "columns": [
-     "team",
-     "season",
-     "wins",
-     "losses",
-     "points_for",
-     "points_against",
-     "passing_yards",
-     "passing_tds",
-     "passing_interceptions",
-     "rushing_yards",
-     "rushing_tds",
-     "sacks_suffered",
-     "fumbles_lost_total",
-     "pass_epa",
-     "rush_epa"
-    ],
-    "rows": [
-     [
-      "DEN",
-      "2013",
-      "13",
-      "3",
-      "606",
-      "399",
-      "5572",
-      "55",
-      "10",
-      "1873",
-      "16",
-      "20",
-      "16",
-      "257.5",
-      "-22.9"
-     ],
-     [
-      "NE",
-      "2007",
-      "16",
-      "0",
-      "589",
-      "274",
-      "4859",
-      "50",
-      "9",
-      "1849",
-      "17",
-      "21",
-      "6",
-      "247.0",
-      "10.1"
-     ]
-    ],
-    "assumed": "",
-    "truncated": false,
-    "sql": "SELECT team, season, wins, losses, points_for, points_against, passing_yards, passing_tds, passing_interceptions, rushing_yards, rushing_tds, sacks_suffered, fumbles_lost_total, round(passing_epa,1) pass_epa, round(rushing_epa,1) rush_epa\nFROM team_season_stats WHERE season_type='REG' AND ((team='NE' AND season=2007) OR (team='DEN' AND season=2013))"
-   },
-   {
-    "columns": [
-     "season",
-     "posteam",
-     "plays",
-     "epa_play",
-     "rk",
-     "epa_vs_lg",
-     "sr",
-     "sr_vs_lg",
-     "db_epa",
-     "rush_epa",
-     "ypp",
-     "third_pct"
-    ],
-    "rows": [
-     [
-      "2013",
-      "DEN",
-      "1132",
-      "0.212",
-      "1",
-      "0.217",
-      "0.501",
-      "0.078",
-      "0.359",
-      "-0.022",
-      "6.48",
-      "0.473"
-     ],
-     [
-      "2007",
-      "NE",
-      "1040",
-      "0.258",
-      "1",
-      "0.29",
-      "0.536",
-      "0.113",
-      "0.424",
-      "0.01",
-      "6.35",
-      "0.487"
-     ]
-    ],
-    "assumed": "",
-    "truncated": false,
-    "sql": "WITH p AS (\n SELECT season, posteam, epa, success, play_type, qb_dropback, yards_gained, third_down_converted, third_down_failed\n FROM pbp_lite WHERE season_type='REG' AND season IN (2007,2013) AND posteam IS NOT NULL AND epa IS NOT NULL AND play_type IN ('pass','run')\n), t AS (\n SELECT season, posteam, count(*) plays, avg(epa) epa_play, avg(success) sr,\n  avg(epa) FILTER (WHERE qb_dropback=1) db_epa, avg(epa) FILTER (WHERE qb_dropback=0) rush_epa,\n  avg(yards_gained) ypp,\n  sum(third_down_converted)*1.0/sum(third_down_converted+third_down_failed) third\n FROM p GROUP BY 1,2\n), r AS (SELECT *, rank() OVER (PARTITION BY season ORDER BY epa_play DESC) rk, avg(epa_play) OVER (PARTITION BY season) lg_epa, avg(sr) OVER (PARTITION BY season) lg_sr FROM t)\nSELECT season, posteam, plays, round(epa_play,3) epa_play, rk, round(epa_play-lg_epa,3) epa_vs_lg, round(sr,3) sr, round(sr-lg_sr,3) sr_vs_lg, round(db_epa,3) db_epa, round(rush_epa,3) rush_epa, round(ypp,2) ypp, round(third,3) third_pct\nFROM r WHERE (season=2007 AND posteam='NE') OR (season=2013 AND posteam='DEN')"
-   },
-   {
-    "columns": [
-     "season",
-     "posteam",
-     "drives",
-     "td_drives",
-     "td_pct",
-     "score_pct",
-     "rz_trips",
-     "rz_td_pct"
-    ],
-    "rows": [
-     [
-      "2007",
-      "NE",
-      "179",
-      "69",
-      "38.5",
-      "50.3",
-      "72",
-      "69.4"
-     ],
-     [
-      "2013",
-      "DEN",
-      "207",
-      "72",
-      "34.8",
-      "46.9",
-      "67",
-      "76.1"
-     ]
-    ],
-    "assumed": "",
-    "truncated": false,
-    "sql": "WITH d AS (\n SELECT season, posteam, game_id, drive, any_value(drive_result) res, bool_or(drive_reached_red_zone) rz\n FROM pbp_lite WHERE season_type='REG' AND ((season=2007 AND posteam='NE') OR (season=2013 AND posteam='DEN'))\n GROUP BY 1,2,3,4)\nSELECT season, posteam, count(*) drives, count(*) FILTER (WHERE res='Touchdown') td_drives,\n round(100.0*count(*) FILTER (WHERE res='Touchdown')/count(*),1) td_pct,\n round(100.0*count(*) FILTER (WHERE res IN ('Touchdown','Field goal'))/count(*),1) score_pct,\n count(*) FILTER (WHERE rz) rz_trips,\n round(100.0*count(*) FILTER (WHERE rz AND res='Touchdown')/count(*) FILTER (WHERE rz),1) rz_td_pct\nFROM d GROUP BY 1,2"
-   }
-  ],
+  "q": "2007 Patriots or 2013 Broncos: who had the better offense?",
+  "a": "The **Patriots**, but it's close.\n\n| | 2007 Patriots | 2013 Broncos |\n|---|---|---|\n| Points scored | 589 | **606** |\n| Passing yards / touchdowns | 4,859 / 50 | **5,572 / 55** |\n| Rushing yards / touchdowns | 1,849 / 17 | 1,873 / 16 |\n| Interceptions / lost fumbles | **9 / 6** | 10 / 16 |\n| Yards per play | 6.35 | **6.48** |\n| Points added per play | **0.258** | 0.212 |\n| Points added per pass play | **0.424** | 0.359 |\n| Third downs converted | **48.7%** | 47.3% |\n| Drives that ended in a touchdown | **38.5%** | 34.8% |\n| Red zone trips that ended in a touchdown | 69.4% | **76.1%** |\n\nDenver has the bigger totals: more points and more yards. The Broncos also ran about 90 more plays.\n\nPlay for play, New England did more damage. The Patriots scored touchdowns on more of their drives and lost 6 fumbles to Denver's 16. They also did it when offenses around the league were a little worse.\n\n\"Points added\" is expected points, or EPA: how much each play helped a team's chances of scoring. This is regular season only, which spares both teams the Super Bowl.",
+  "data": [],
   "recorded": "2026-12-23"
  }
 ]

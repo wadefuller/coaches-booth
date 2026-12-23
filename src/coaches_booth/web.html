@@ -181,7 +181,7 @@ pre{overflow:auto;max-height:320px;margin:0 0 12px;font:13px/1.55 ui-monospace,M
     <g id="pass"><use href="#ball" x="-127" y="-81" width="254" height="162"/></g>
   </svg>
   <div class="in hero" id="hero">
-    <div><h1><span class="vh" id="name"></span><span id="mark" aria-hidden="true"></span></h1><p class="fly" id="fly">The best view of the numbers. Ask anything about the NFL since 1999.</p></div>
+    <div><h1><span class="vh" id="name"></span><span id="mark" aria-hidden="true"></span></h1><p class="fly" id="fly">NFL stats back to 1999. Just ask.</p></div>
     <div><div id="slotTop"><form id="form">
       <textarea id="q" rows="1" maxlength="2000" aria-label="Your question" placeholder="Ask about a player or team"></textarea>
       <button class="go" id="go" type="submit">Ask</button>
@@ -194,9 +194,9 @@ pre{overflow:auto;max-height:320px;margin:0 0 12px;font:13px/1.55 ui-monospace,M
   <div class="marks" id="marks" aria-hidden="true" hidden></div>
   <div id="start">
     <section class="lead" id="lead" hidden><div class="in"><h2 id="leadTitle"></h2><p class="when" id="leadWhen"></p></div><div class="boards" id="boards"></div></section>
-    <section class="harder in" id="harder" hidden><h2>Harder ones, answered by Claude</h2><p>The version you install writes its own database queries, so it can answer nearly anything. These are real answers it gave.</p><ul id="saved"></ul></section>
+    <section class="harder in" id="harder" hidden><h2>Questions that took some digging</h2><p>We worked these out with the full version, which has every play since 1999.</p><ul id="saved"></ul></section>
     <section class="recent in" id="recent" hidden><h2>Your questions</h2><ul class="past" id="past"></ul></section>
-    <section class="own in" id="own" hidden><h2>Ask anything with your own copy</h2><p>Coaches Booth is free and open source. It runs on your Mac or Linux computer and answers with your own Claude account.</p></section>
+    <section class="own in" id="own" hidden><h2>Get the full version</h2><p>Third downs, red zone trips, two-minute drills: if it happened on a play, you can ask about it. It's free and runs on your Mac or Linux computer. An AI model, Claude, looks up the answers, so you'll need a Claude account.</p></section>
   </div>
   <div class="narrow" id="talk" hidden></div>
 </main>
@@ -300,8 +300,8 @@ function copier(text, label) {
 }
 const command = () => { const d = el("div", "command"); d.append(el("code", "", INSTALL), copier(INSTALL, "Copy")); return d; };
 function needs() {
-  const p = el("p", "", "You need ");
-  p.append(link("uv", "https://docs.astral.sh/uv/getting-started/installation/"), " and ", link("Claude Code", "https://claude.com/claude-code"), ", signed in. ", link("Read more on GitHub", REPO), "."); return p;
+  const p = el("p", "", "Paste that into your terminal. You'll need ");
+  p.append(link("uv", "https://docs.astral.sh/uv/getting-started/installation/"), " and ", link("Claude Code", "https://claude.com/claude-code"), " first. ", link("Full instructions on GitHub", REPO), "."); return p;
 }
 const KEY = "nfl-questions", KEEP = 40;
 let threads = [], now = null, running = null;
@@ -374,12 +374,12 @@ function markdown(text) {
 
 function source(d) {
   const box = el("details"), n = d.rows.length;
-  box.append(el("summary", "", n ? `See the data: ${n}${d.truncated ? "+" : ""} row${n === 1 ? "" : "s"}` : "See the search: no matching rows"));
+  box.append(el("summary", "", d.how ? "How we counted" : n ? `See all the numbers (${n}${d.truncated ? "+" : ""} row${n === 1 ? "" : "s"})` : "See the search (nothing found)"));
   const s = el("div", "src");
   if (d.assumed) s.append(el("p", "", d.assumed.replace(/`/g, "")));
-  if (n) s.append(table(d.columns.map(c => c.replace(/_/g, " ")), d.rows));
+  if (n && !d.how) s.append(table(d.columns.map(c => c.replace(/_/g, " ")), d.rows));
   if (d.sql) {
-    s.append(el("h4", "", "The query that found it"), el("pre", "", d.sql));
+    s.append(el("h4", "", "The database query"), el("pre", "", d.sql));
     const c = copier(d.sql, "Copy query"); c.className = "copy"; s.append(c);
   }
   box.append(s); return box;
@@ -391,14 +391,14 @@ function draw(turn, last) {
   if (turn.busy && !turn.a) {
     // The animation is kept between redraws, so the ball doesn't jump back.
     if (!n.flight) { n.flight = el("div", "flight"); n.calls = el("ol"); n.calls.setAttribute("aria-live", "polite"); n.flight.append(flight(), n.calls); }
-    const said = turn.steps.length ? turn.steps : ["Reading your question"];
+    const said = turn.steps.length ? turn.steps : ["Looking that up"];
     said.slice(n.calls.children.length === 1 && turn.steps.length && n.waiting ? (n.calls.replaceChildren(), 0) : n.calls.children.length).forEach(t => n.calls.append(el("li", "", t)));
     n.waiting = !turn.steps.length; n.append(n.flight);
   }
   if (turn.note) n.append(el("p", "note", turn.note));
   // Claude sometimes folds its query into the answer; the page already shows it below.
   if (turn.a) { const a = el("div", "ans"); a.append(markdown(turn.a.replace(/<details>[^]*?(<\/details>|$)/g, ""))); n.append(a); }
-  if (turn.offer && !turn.busy) { const o = el("div", "offer"); o.append(el("p", "", "Your own copy uses Claude and can answer questions like this one."), command(), needs()); n.append(o); }
+  if (turn.offer && !turn.busy) { const o = el("div", "offer"); o.append(el("p", "", "The full version can take on questions like this one."), command(), needs()); n.append(o); }
   if (turn.err) {
     n.append(el("p", "err", turn.err));
     if (last && !turn.busy) { const b = el("button", "again", "Ask again"); b.type = "button"; b.onclick = () => { now.turns.pop(); n.remove(); ask(turn.q); }; n.append(b); }
@@ -414,7 +414,7 @@ function show() {
   $("talk").hidden = $("dock").hidden = $("top").hidden = $("marks").hidden = !talking;
   frame();
   $(talking ? "slotDock" : "slotTop").append($("form"));
-  $("q").placeholder = talking ? "Ask a follow-up" : "Ask about a player or team";
+  $("q").placeholder = talking ? "Ask a follow-up" : LIVE ? "Ask about a player" : "Ask about a player or team";
   size();
   if (!talking) { past(); return; }
   $("talk").replaceChildren(...now.turns.map((t, i) => {
@@ -450,7 +450,7 @@ async function ask(q) {
     if (ev.type === "text") turn.a += ev.text;
     // Anything written before a lookup was only thinking aloud.
     else if (ev.type === "step") { if (turn.steps.at(-1) !== ev.text) turn.steps.push(ev.text); turn.a = ""; }
-    else if (ev.type === "data") turn.data.push({ columns: ev.columns, rows: ev.rows, assumed: ev.assumed, sql: ev.sql, truncated: ev.truncated });
+    else if (ev.type === "data") turn.data.push({ columns: ev.columns, rows: ev.rows, assumed: ev.assumed, how: ev.how, sql: ev.sql, truncated: ev.truncated });
     else if (ev.type === "note") turn.note = ev.text;
     else if (ev.type === "offer") turn.offer = true;
     else if (ev.type === "error") turn.err = ev.text;
@@ -493,8 +493,8 @@ const get = path => fetch(path).then(r => r.ok ? r.json() : null);
 const boards = () => (LIVE ? LIVE.load("home.json") : get("/api/home")).then(h => {
   if (!h || !h.boards.length) return;
   const [y, m, d] = h.through.split("-").map(Number);
-  $("leadTitle").textContent = `Who leads ${h.season}`;
-  $("leadWhen").textContent = `Regular season, with stats through ${new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}`;
+  $("leadTitle").textContent = `${h.season} leaders`;
+  $("leadWhen").textContent = `Regular season, through ${new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}`;
   $("boards").replaceChildren(...h.boards.map(b => {
     const box = el("div", "board"), ol = el("ol"); box.append(el("h3", "", b.title), ol);
     for (const r of b.rows) {
@@ -535,12 +535,12 @@ function setup(s) {
   const box = el("section", "setup"), say = el("p"), field = el("div", "field"), go = el("button", "go", "Get the data"), ball = svg("svg", { viewBox: "-110 -70 220 140", "aria-hidden": "true" }, svg("use", { href: "#ball", x: -110, y: -70, width: 220, height: 140 }));
   go.type = "button"; field.append(ball); field.setAttribute("role", "progressbar"); field.setAttribute("aria-label", "Setup progress"); field.hidden = true;
   box.append(el("h2", "", "First, get the data"), say, field, go);
-  say.textContent = "Every NFL season since 1999. It's about a 400 MB download, needs 3 GB of free space, and usually takes a few minutes. You only do this once.";
+  say.textContent = "That's every NFL season since 1999: about 400 MB to download and 3 GB of disk space. It takes a few minutes, and you only do it once.";
   if (!s.claude) { const p = el("p"); p.append("You also need ", link("Claude Code", "https://claude.com/claude-code"), ", signed in, before you can ask questions. You can install it while this downloads."); box.insertBefore(p, field); }
   $("form").hidden = $("tries").hidden = true; $("slotTop").append(box);
   const run = async () => {
     go.hidden = true; field.hidden = false; box.querySelector(".err")?.remove(); say.textContent = "Downloading every season";
-    const end = await watch(s => { const p = percent(s); field.style.setProperty("--at", p + "%"); field.setAttribute("aria-valuenow", p); say.textContent = s.stage === "build" ? "Building the database and checking it. This is the last step." : `Downloading every season: file ${s.done + 1} of ${s.total}`; });
+    const end = await watch(s => { const p = percent(s); field.style.setProperty("--at", p + "%"); field.setAttribute("aria-valuenow", p); say.textContent = s.stage === "build" ? "Almost there. Checking the numbers." : `Downloading every season: file ${s.done + 1} of ${s.total}`; });
     if (end.error) { box.insertBefore(el("p", "err", end.error), go); go.textContent = "Try again"; go.hidden = false; return; }
     box.remove(); $("form").hidden = $("tries").hidden = false; await boards(); $("q").focus();
   };
@@ -548,8 +548,8 @@ function setup(s) {
   if (s.stage) run();
 }
 if (LIVE) {
-  const a = $("about"); a.hidden = false; $("fly").textContent = "The best view of the numbers. Every NFL season since 1999.";
-  a.append("This is the live version. It answers common questions right here in your browser, updated every day. ", link("Install your own", "#own"), " to ask Claude anything.");
+  const a = $("about"); a.hidden = false;
+  a.append("Good for league leaders, player stats, fantasy finishes and streaks. Updated every morning. Need more? ", link("Get the full version", "#own"), ".");
   $("own").append(command(), needs()); $("own").hidden = false;
   LIVE.load("recorded.json").then(list => {
     $("saved").append(...list.map(r => { const li = el("li"), b = el("button", "", r.q); b.type = "button"; b.onclick = () => ask(r.q); li.append(b); return li; })); $("harder").hidden = false;
