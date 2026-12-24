@@ -11,6 +11,10 @@
 #   where    always applied
 #   volume, minimum  full-season minimum for rate stats; `leaders` scales it down
 #                    while a season is in progress
+#
+# `gaps` lists seasons a column exists for but was never really collected (a few
+# stray values, not zero). Every metric using the column inherits the gap, so
+# nobody is named leader of a season with 14 recorded targets.
 
 defaults:
   - "Season: \"this year\", \"this season\" or no season on a leaderboard = `warehouse_meta.current_season`. Never use the calendar year or max(season) of an arbitrary table."
@@ -20,6 +24,22 @@ defaults:
   - "\"N points in K straight games\": **at least N in every one** of K consecutive games played, within one regular season. Byes and missed games do not break it. If the question says \"per game\", \"average\" or \"averaged\", also report the K-game-average reading and say the two differ."
   - "\"Last time\" / \"most recent\" = the latest qualifying week. Return everyone who qualifies that week, not one arbitrary row."
   - "Always state the scoring, basis and `stats_through` date used. If a rank changes under another scoring, say so in one line."
+
+gaps:
+  passing_air_yards: [1999, 2005]
+  pacr: [1999, 2005]
+  receiving_air_yards: [1999, 2008]
+  air_yards_share: [1999, 2008]
+  wopr: [1999, 2008]
+  racr: [1999, 2008]
+  targets: [2003, 2008]
+  target_share: [2003, 2008]
+  def_tackles_for_loss: [2003, 2011]
+  def_tackles_for_loss_yards: [2003, 2011]
+  def_qb_hits: [2003, 2005]
+  passing_yards_after_catch: [1999, 2005]
+  receiving_yards_after_catch: [1999, 2005]
+  passing_cpoe: [1999, 2005]
 
 metrics:
   - id: sacks
@@ -88,6 +108,35 @@ metrics:
     sql: completions / nullif(attempts, 0)
     volume: attempts
     minimum: 200
+  - id: receiving_air_yards
+    synonyms: [air yards, receiver air yards, intended air yards]
+    definition: How far passes thrown to a player traveled past the line of scrimmage, on every target, caught or not. "Air yards" with no other hint means this one; for a quarterback use passing_air_yards.
+    from: player_season_stats
+    sql: receiving_air_yards
+  - id: passing_air_yards
+    synonyms: [air yards thrown, quarterback air yards]
+    definition: How far a passer's throws traveled past the line of scrimmage, complete or not. Not the same as passing yards.
+    from: player_season_stats
+    sql: passing_air_yards
+  - id: average_depth_of_target
+    synonyms: [aDOT, depth of target, air yards per target]
+    definition: Receiving air yards over targets.
+    from: player_season_stats
+    sql: receiving_air_yards / nullif(targets, 0)
+    volume: targets
+    minimum: 50
+  - id: average_pass_depth
+    synonyms: [average depth of throw, quarterback aDOT, air yards per attempt, intended air yards per attempt]
+    definition: Passing air yards over pass attempts. Throwaways count as attempts, so sites that drop them read a little higher.
+    from: player_season_stats
+    sql: passing_air_yards / nullif(attempts, 0)
+    volume: attempts
+    minimum: 200
+  - id: targets
+    synonyms: [targets, times targeted]
+    definition: Passes thrown to a player.
+    from: player_season_stats
+    sql: targets
   - id: catch_rate
     synonyms: [catch percentage]
     definition: Receptions over targets.

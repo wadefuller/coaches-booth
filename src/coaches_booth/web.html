@@ -318,7 +318,7 @@ function table(cols, rows) {
   const wrap = el("div", "scroll"), t = el("table"), head = t.createTHead().insertRow(), body = t.createTBody();
   // The last figure in a ranking also gets a bar, drawn from zero.
   const worth = r => { const s = String(r ?? "").replace(/[*,%$]/g, "").trim(); return s && isFinite(s) ? +s : null; };
-  const num = cols.map((_, i) => rows.length > 0 && rows.every(r => !r[i] || r[i] === "NULL" || isNum(r[i])));
+  const num = cols.map((_, i) => rows.length > 0 && rows.every(r => !r[i] || r[i] === "NULL" || r[i] === "–" || isNum(r[i])));
   const last = cols.length - 1, vals = rows.map(r => worth(r[last])), most = Math.max(...vals);
   const bars = num[last] && rows.length > 2 && most > 0 && vals.every(v => v === null || v >= 0) && !/rank|rnk|season|year|week|^#/i.test(cols[last]);
   cols.forEach((c, i) => { const h = el("th", num[i] ? "n" : ""); inline(h, c); head.append(h); });

@@ -7,7 +7,9 @@ teaching the model SQL that no longer runs.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 import duckdb
@@ -32,6 +34,12 @@ class Metric:
     def qualifier(self) -> str | None:
         return f"{self.volume} >= {self.minimum}" if self.volume else None
 
+    @property
+    def missing(self) -> frozenset[int]:
+        """Seasons this can't be answered for, from the columns it uses."""
+        used = set(re.findall(r"\w+", f"{self.sql} {self.volume or ''}"))
+        return frozenset(y for col, years in gaps().items() if col in used for y in years)
+
 
 @dataclass
 class MetricResult:
@@ -41,6 +49,17 @@ class MetricResult:
 
     def __str__(self) -> str:
         return f"[{'PASS' if self.passed else 'FAIL'}] metric {self.metric.id}: {self.detail}"
+
+
+@cache
+def gaps() -> dict[str, range]:
+    raw = yaml.safe_load(METRICS_PATH.read_text())["gaps"]
+    return {col: range(first, last + 1) for col, (first, last) in raw.items()}
+
+
+def span(years) -> str:
+    """{2003..2008} as "2003-2008"; every gap is one unbroken stretch."""
+    return f"{min(years)}-{max(years)}"
 
 
 def load(path: Path | None = None) -> tuple[list[str], list[Metric]]:
@@ -91,7 +110,8 @@ def render() -> str:
     out += ["", "| metric | people say | meaning | SQL | from | min. volume |",
             "| --- | --- | --- | --- | --- | --- |"]
     out += [
-        f"| {m.id} | {', '.join(m.synonyms)} | {m.definition} | `{m.sql}` "
+        f"| {m.id} | {', '.join(m.synonyms)} | {m.definition}"
+        f"{f' **No usable data {span(m.missing)}.**' if m.missing else ''} | `{m.sql}` "
         f"| `{m.relation}` | {m.qualifier or ''} |"
         for m in items
     ]

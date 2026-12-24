@@ -44,7 +44,7 @@ def build(run: Runner) -> list[Callable[..., str]]:
 
         Args:
             metric: A stat such as sacks, passing_yards, rushing_tds, receptions,
-                yards_per_carry, fantasy_points or fantasy_ppg.
+                yards_per_carry, receiving_air_yards, fantasy_points or fantasy_ppg.
             season: Season year. Omit for the current season ("this year").
             all_seasons: True for the best single seasons since 1999.
             position: Optional, e.g. RB, WR, LB, DB.

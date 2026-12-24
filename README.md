@@ -88,7 +88,7 @@ straight games" means **at least 18 in each**. Answers say which reading they us
   <img src="docs/how-it-works-light.svg" alt="A question goes to Claude, which uses a ready-made tool or reads the SQL guide and writes a query. Both run against a local DuckDB warehouse, and Claude answers from the rows returned. The data is refreshed and checked every morning." width="880">
 </picture>
 
-On a test set of 59 questions with known answers, Claude got **59 right** (December
+On a test set of 64 questions with known answers, Claude got **64 right** (December
 23, 2026). The same questions helped tune it, so expect a little less on new ones.
 [Details](docs/HOW-IT-WORKS.md#evaluation).
 

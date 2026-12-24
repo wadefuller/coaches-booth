@@ -19,7 +19,7 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import config, tools, web
+from . import config, metrics, tools, web
 
 LIVE = Path(__file__).with_name("live")
 URL = "https://wadefuller.github.io/coaches-booth/"
@@ -32,7 +32,7 @@ CSP = ("default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe
 SEASON_STATS = (
     "passing_yards passing_tds passing_interceptions completions attempts sacks_suffered "
     "passing_epa carries rushing_yards rushing_tds receptions targets receiving_yards receiving_tds "
-    "special_teams_tds fumble_recovery_tds def_tds def_sacks def_interceptions "
+    "receiving_air_yards passing_air_yards special_teams_tds fumble_recovery_tds def_tds def_sacks def_interceptions "
     "def_tackles_solo def_tackles_with_assist def_tackle_assists def_tackles_for_loss "
     "def_fumbles_forced def_pass_defended def_qb_hits fg_made fg_att fg_long "
     "punt_return_yards kickoff_return_yards"
@@ -100,7 +100,8 @@ def _files(con) -> dict[str, object]:
     ids = {p: i for i, p in enumerate(names)}
     core: dict[str, object] = {
         "meta": {"season": season, "week": week, "through": str(through), "done": done,
-                 "first": min(cols[2]), "weeks": weeks},
+                 "first": min(cols[2]), "weeks": weeks,
+                 "gaps": {c: [y[0], y[-1]] for c, y in metrics.gaps().items() if c in SEASON_STATS}},
         "players": list(names.values()),
         "p": [ids[p] for p in cols[0]], "s": list(cols[2]),
         "post": [int(t == "POST") for t in cols[3]], "g": list(cols[4]),

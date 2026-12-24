@@ -35,6 +35,10 @@ const sum = (...cols) => ({ cols, value: a => a.reduce((x, y) => x + y, 0) });
 const rate = (a, b, volume, minimum) => ({ cols: [a, b], value: ([x, y]) => (y ? x / y : null), volume, minimum, rate: true });
 // Order matters: the longer phrase must be crossed off before the shorter one.
 const METRICS = [
+  { id: "average_depth_of_target", ...rate("receiving_air_yards", "targets", 1, 50), top: "highest", name: "average depth of target", re: /(?:average )?(?:depth of target|target depth)|adot|(?:receiving )?air (?:yards|yds) (?:per|a) target/ },
+  { id: "average_pass_depth", ...rate("passing_air_yards", "attempts", 1, 200), top: "highest", name: "average pass depth", re: /average (?:depth of (?:throw|pass)|(?:throw|pass) depth)|(?:passing )?air (?:yards|yds) (?:per|an) (?:pass )?attempt/ },
+  { id: "passing_air_yards", ...sum("passing_air_yards"), name: "passing air yards", re: /pass(?:ing)? air (?:yards|yardage|yds)|air (?:yards|yds) (?:thrown|passing)/ },
+  { id: "receiving_air_yards", ...sum("receiving_air_yards"), name: "receiving air yards", re: /(?:receiving )?air (?:yards|yardage|yds)/ },
   { id: "longest_field_goal", ...sum("fg_long"), max: true, name: "longest field goal", re: /longest (?:made )?(?:field goals?|fgs?)/ },
   { id: "field_goals", ...sum("fg_made"), name: "field goals", re: /(?:made )?(?:field goals?|fgs?)(?: made)?/ },
   { id: "completion_percentage", ...rate("completions", "attempts", 1, 200), pct: true, name: "completion percentage", re: /completion (?:percentage|percent|pct|rate|%)/ },
@@ -165,10 +169,11 @@ function understand(question, P) {
   const verb = / (?:threw|throw|throws|thrown|passed) /.test(text) ? "passing" : / (?:rushed|ran|run|runs) /.test(text) ? "rushing" : / (?:caught|catch|catches) /.test(text) ? "receiving" : "";
   if (verb && got.metric === "total_touchdowns") got.metric = verb + "_tds";
   if (verb === "passing" && got.metric === "defensive_interceptions") got.metric = "interceptions_thrown";
+  if (verb === "passing" && got.metric === "receiving_air_yards") got.metric = "passing_air_yards";
   if (verb && !got.metric && !got.games && !got.longest && cross(/yards|yds/)) got.metric = verb + "_yards";
   if (got.perGame) { if (got.metric === "fantasy_points") got.metric = "fantasy_ppg"; else if (got.metric !== "fantasy_ppg" && !got.rank) got.odd = "per game"; }
   if (!got.pos) for (const [pos, re] of POSITIONS) if (cross(re)) { got.pos = pos; break; }
-  if (got.pos === "QB") got.metric = { defensive_interceptions: "interceptions_thrown", total_touchdowns: "passing_tds" }[got.metric] || got.metric;
+  if (got.pos === "QB") got.metric = { defensive_interceptions: "interceptions_thrown", total_touchdowns: "passing_tds", receiving_air_yards: "passing_air_yards", average_depth_of_target: "average_pass_depth" }[got.metric] || got.metric;
   for (const [code, [city, ...nick]] of Object.entries(TEAMS)) if (cross(plain(`(?:(?:${city}) )?(?:${nick.join("|")})`)) || (!/Los Angeles$|New York/.test(city) && cross(plain(city.replace("Los Angeles|", ""))))) { got.team = code; break; }
 
   const intent = got.games || got.longest ? "streak" : got.who ? "player" : got.rank || (got.pos && !got.metric && / (?:finish|finished|fantasy) /.test(text)) ? "finish" : "leaders";
@@ -217,14 +222,21 @@ const md = (cols, rows) => [`| ${cols.join(" | ")} |`, `|${cols.map(() => "---")
 const inSeason = (c, s) => s === c.meta.season && !c.meta.done ? `through week ${c.meta.week} of ${s}` : `in ${s}`;
 const checkSeason = (c, s) => { if (s < c.meta.first || s > c.meta.season) throw new Stop(`Our stats run from ${c.meta.first} to ${c.meta.season}, so there's nothing for ${s}.`, false); return s; };
 
+// Seasons a stat was never really collected for, from the columns it uses.
+const gapOf = (c, m) => { const g = (m.cols || []).map(x => c.meta.gaps[x]).filter(Boolean); return g.length ? [Math.min(...g.map(x => x[0])), Math.max(...g.map(x => x[1]))] : null; };
+const inGap = (gap, s) => !!gap && s >= gap[0] && s <= gap[1];
+const gapSays = (c, gap) => gap[0] === c.meta.first ? `only go back to ${gap[1] + 1}` : `are missing for ${gap[0]} through ${gap[1]}`;
+const plural = m => m.rate ? `${m.name[0].toUpperCase() + m.name.slice(1)} numbers` : m.name[0].toUpperCase() + m.name.slice(1);
+const checkGap = (c, m, from, to) => { const gap = gapOf(c, m); if (inGap(gap, from) && inGap(gap, to)) throw new Stop(`${plural(m)} ${gapSays(c, gap)}, so there's nothing for ${from === to ? from : `${from} through ${to}`}.`, false); return gap && from <= gap[1] && to >= gap[0] ? gap : null; };
+
 const statColumn = (c, name) => column(`season/${name}.json`, c.p.length, 0);
 async function values(c, m, scoring) {
   if (m.fantasy) {
     const pts = await column(`season/points_${scoring}.json`, c.p.length, null);
     return { at: r => pts[r] == null ? null : m.id === "fantasy_ppg" ? pts[r] / c.g[r] : pts[r], pts };
   }
-  const cols = await Promise.all(m.cols.map(n => statColumn(c, n)));
-  return { at: r => m.value(cols.map(x => x[r])), volume: m.volume != null ? cols[m.volume] : null, cols };
+  const cols = await Promise.all(m.cols.map(n => statColumn(c, n))), gap = gapOf(c, m);
+  return { at: r => inGap(gap, c.s[r]) ? null : m.value(cols.map(x => x[r])), volume: m.volume != null ? cols[m.volume] : null, cols };
 }
 const fitsPosition = (c, r, pos) => !pos || (["QB", "RB", "WR", "TE"].includes(pos) ? c.fposs[c.fpos[r]] === pos : c.poss[c.pos[r]] === pos || c.groups[c.group[r]] === pos);
 const fitsTeam = (c, r, team) => !team || (c.teams[c.team[r]] || "").split("/").includes(team);
@@ -238,6 +250,8 @@ async function leaders(P, q) {
   const from = when.season ?? when.from ?? c.meta.first, to = when.season ?? when.to ?? c.meta.season;
   checkSeason(c, from); checkSeason(c, to);
   if (from > to) throw new Stop("Those years are backwards. Put the earlier one first.", false);
+  // "Since 1999" for a stat that starts in 2009 has to say 2009.
+  const gap = checkGap(c, m, from, to), start = gap && from >= gap[0] ? gap[1] + 1 : from;
   let rows = [], minimum = 0, scope;
 
   if (totals) {
@@ -250,8 +264,8 @@ async function leaders(P, q) {
       t.games += c.g[r]; t.value += x; t.years[1] = c.s[r]; by.set(c.p[r], t);
     }
     rows = [...by.values()].map(t => ({ ...t, value: round(t.value) }));
-    scope = from === c.meta.first && to === c.meta.season ? `since ${c.meta.first}` : `from ${from} through ${to}`;
-    if (from === c.meta.first) notes.push(`Our stats start in ${c.meta.first}, so anything before that is missing.`);
+    scope = to === c.meta.season && (start > from || from === c.meta.first) ? `since ${start}` : `from ${start} through ${to}`;
+    if (from === c.meta.first && !gap) notes.push(`Our stats start in ${c.meta.first}, so anything before that is missing.`);
     if (q.team) notes.push("If a player changed teams midseason, the whole season counts.");
   } else {
     if (m.volume != null || m.id === "fantasy_ppg") {
@@ -265,7 +279,7 @@ async function leaders(P, q) {
       const x = v.at(r); if (x == null) continue;
       rows.push({ p: c.p[r], player: c.players[c.p[r]], pos: posOf(c, r), team: c.teams[c.team[r]] || "", season: c.s[r], games: c.g[r], value: round(x) });
     }
-    scope = when.season != null ? inSeason(c, when.season) : `in a season${from > c.meta.first ? ` from ${from} through ${to}` : `, going back to ${c.meta.first}`}`;
+    scope = when.season != null ? inSeason(c, when.season) : `in a season${from > c.meta.first ? ` from ${start} through ${to}` : `, going back to ${start}`}`;
     if (q.team) notes.push("If a player changed teams midseason, the whole season counts.");
   }
   rows = ranked(rows.filter(r => r.value > 0), limit);
@@ -276,6 +290,11 @@ async function leaders(P, q) {
   if (m.id === "total_touchdowns") notes.push("Passing touchdowns don't count here.");
   if (m.id === "tackles") notes.push("Tackles are a judgment call by each stadium's scorer, so other sites may be off by a few.");
   if (m.id === "scrimmage_yards") notes.push("That's rushing plus receiving.");
+  if (gap) notes.push(`${plural(m)} ${gapSays(c, gap)}${totals && start === from ? ", so anyone who played then is shortchanged here" : ""}.`);
+  if (m.id === "receiving_air_yards") notes.push("Air yards are how far a pass travels past the line of scrimmage. Every target counts, caught or not.");
+  if (m.id === "passing_air_yards") notes.push("Air yards are how far a pass travels past the line of scrimmage. Every throw counts, complete or not.");
+  if (m.id === "average_depth_of_target") notes.push("That's air yards per target: how far downfield a player's passes are thrown.");
+  if (m.id === "average_pass_depth") notes.push("That's air yards per attempt. Throwaways count, so some sites run a little higher.");
   if (m.fantasy) notes.push("No kickers or team defenses.");
 
   const first = rows.filter(r => r.rank === 1), top = first[0], where = q.team ? ` for ${teamName(q.team)}` : "", among = q.pos ? ` among ${PLURAL[q.pos]}` : "", po = q.post ? " in the playoffs" : "";
@@ -284,7 +303,7 @@ async function leaders(P, q) {
   const live = when.season === c.meta.season && !c.meta.done;
   const lead = first.length > 1
     ? `${join(first.slice(0, 6).map(r => `**${r.player}**${year(r)}`))}${first.length > 6 ? ` and ${first.length - 6} others` : ""} ${live ? "are" : "were"} tied for the most ${label}${among}${where}${po} ${scope}, with **${say}** each.`
-    : `**${top.player}** ${totals || live ? "has" : "had"} the ${m.rate ? "best" : m.max ? "" : "most"} ${label}${among}${where}${po} ${scope}, with **${say}**${year(top)}.`.replace("the  ", "the ");
+    : `**${top.player}** ${totals || live ? "has" : "had"} the ${m.rate ? m.top || "best" : m.max ? "" : "most"} ${label}${among}${where}${po} ${scope}, with **${say}**${year(top)}.`.replace("the  ", "the ");
   // "Leads the league in sacks" reads better than "has the most sacks", where it fits.
   const field = q.pos && !q.team ? `all ${PLURAL[q.pos]}` : q.team && !q.pos ? teamName(q.team) : !q.team ? "the league" : "";
   const simple = first.length === 1 && !totals && when.season != null && !m.rate && !m.max && !q.post && field;
@@ -412,11 +431,11 @@ async function person(P, q) {
 }
 
 const LINES = {
-  QB: ["passing_yards", "passing_tds", "interceptions_thrown", "rushing_yards", "rushing_tds"], RB: ["carries", "rushing_yards", "rushing_tds", "receptions", "receiving_yards", "receiving_tds"],
-  WR: ["targets", "receptions", "receiving_yards", "receiving_tds"], TE: ["targets", "receptions", "receiving_yards", "receiving_tds"], K: ["field_goals", "longest_field_goal"],
+  QB: ["passing_yards", "passing_tds", "interceptions_thrown", "rushing_yards", "rushing_tds", "passing_air_yards"], RB: ["carries", "rushing_yards", "rushing_tds", "receptions", "receiving_yards", "receiving_tds"],
+  WR: ["targets", "receptions", "receiving_yards", "receiving_tds", "receiving_air_yards"], TE: ["targets", "receptions", "receiving_yards", "receiving_tds", "receiving_air_yards"], K: ["field_goals", "longest_field_goal"],
   other: ["tackles", "sacks", "tackles_for_loss", "defensive_interceptions", "passes_defended", "forced_fumbles"],
 };
-const SHORT = { passing_yards: "Pass yds", passing_tds: "Pass TD", interceptions_thrown: "INT", rushing_yards: "Rush yds", rushing_tds: "Rush TD", carries: "Carries", receptions: "Catches", receiving_yards: "Rec yds", receiving_tds: "Rec TD", targets: "Targets",
+const SHORT = { passing_yards: "Pass yds", passing_tds: "Pass TD", interceptions_thrown: "INT", rushing_yards: "Rush yds", rushing_tds: "Rush TD", carries: "Carries", receptions: "Catches", receiving_yards: "Rec yds", receiving_tds: "Rec TD", targets: "Targets", receiving_air_yards: "Air yds", passing_air_yards: "Air yds",
   field_goals: "FG made", longest_field_goal: "Longest", tackles: "Tackles", sacks: "Sacks", tackles_for_loss: "TFL", defensive_interceptions: "INT", passes_defended: "Passes def.", forced_fumbles: "Forced fum." };
 
 async function player(P, q) {
@@ -433,17 +452,20 @@ async function player(P, q) {
   const assumed = [name, q.post ? "playoffs" : "regular season"];
 
   // One number: "how many passing yards did X have in 2023?"
-  const fid = { sacks: pos === "QB" ? "sacks_taken" : "sacks", defensive_interceptions: pos === "QB" ? "interceptions_thrown" : "defensive_interceptions" }[q.metric] || q.metric;
+  const fid = { sacks: pos === "QB" ? "sacks_taken" : "sacks", defensive_interceptions: pos === "QB" ? "interceptions_thrown" : "defensive_interceptions",
+    receiving_air_yards: pos === "QB" ? "passing_air_yards" : "receiving_air_yards", average_depth_of_target: pos === "QB" ? "average_pass_depth" : "average_depth_of_target" }[q.metric] || q.metric;
   const m = METRIC[pos === "QB" && fid === "total_touchdowns" ? "passing_tds" : fid];
   if (m) {
     const v = await values(c, m, scoring), label = m.fantasy ? `${SCORING[scoring]} ${m.name}` : m.name;
     if (m.fantasy && v.at(all.at(-1)) == null && all.every(r => v.at(r) == null)) throw new Stop("We only have fantasy points for quarterbacks, running backs, receivers and tight ends.", false);
-    const rows = range.map(r => ({ season: c.s[r], team: c.teams[c.team[r]] || "", games: c.g[r], value: round(v.at(r)) })), total = m.rate || m.max || m.id === "fantasy_ppg" ? null : round(rows.reduce((n, r) => n + (r.value || 0), 0));
-    const last = pick != null ? pick : range.at(-1), lastValue = round(v.at(last)), now = c.s[last] === c.meta.season && !c.meta.done;
+    const gap = wants != null ? checkGap(c, m, wants, wants) : checkGap(c, m, c.s[range[0]], c.s[range.at(-1)]), held = range.filter(r => !inGap(gap, c.s[r]));
+    if (!held.length) throw new Stop(`${plural(m)} ${gapSays(c, gap)}, so there's nothing for ${name} then.`, false);
+    const rows = held.map(r => ({ season: c.s[r], team: c.teams[c.team[r]] || "", games: c.g[r], value: round(v.at(r)) })), total = m.rate || m.max || m.id === "fantasy_ppg" ? null : round(rows.reduce((n, r) => n + (r.value || 0), 0));
+    const last = pick != null ? pick : held.at(-1), lastValue = round(v.at(last)), now = c.s[last] === c.meta.season && !c.meta.done;
     const rest = total == null ? "" : `**${fmt(total)}** in ${rows.reduce((n, r) => n + r.games, 0)}${po} games from ${rows[0].season} through ${rows.at(-1).season}`;
-    const unit = m.max ? `a ${m.name} of **${fmt(lastValue)}** yards` : m.rate ? `a ${m.name} of **${fmt(lastValue, m)}**`.replace("a yards", "**").replace(/\*\*\s*per (\w+) of \*\*([\d.]+)\*\*/, "**$2** yards per $1") : `**${fmt(lastValue)}** ${label}`;
+    const unit = m.max ? `a ${m.name} of **${fmt(lastValue)}** yards` : m.rate ? `${/^[aeiou]/.test(m.name) ? "an" : "a"} ${m.name} of **${fmt(lastValue, m)}**`.replace("a yards", "**").replace(/\*\*\s*per (\w+) of \*\*([\d.]+)\*\*/, "**$2** yards per $1") : `**${fmt(lastValue)}** ${label}`;
     const lead = wants != null || total == null ? `**${name}** ${now ? "has" : "had"} ${unit} in ${c.g[last]}${po} games ${inSeason(c, c.s[last])}.` : `**${name}** has ${rest.replace("** in", `** ${label} in`)}.${now ? ` ${fmt(lastValue)} of those came this season, through week ${c.meta.week}.` : ""}`;
-    const notes = []; if (c.s[all[0]] === c.meta.first && wants == null) notes.push(`Our stats start in ${c.meta.first}, so any earlier seasons are missing.`);
+    const notes = []; if (gap) notes.push(`${plural(m)} ${gapSays(c, gap)}.`); else if (c.s[all[0]] === c.meta.first && wants == null) notes.push(`Our stats start in ${c.meta.first}, so any earlier seasons are missing.`);
     if (m.id !== q.metric) notes.push(`That's ${m.name}, since we're talking about a quarterback.`);
     assumed.push(label);
     return { step: `Looking up ${name}`, rows, total, value: lastValue, assumed, text: [lead, md(["Season", "Team", "Games", label[0].toUpperCase() + label.slice(1)], [...rows].reverse().map(r => [wants === r.season ? `**${r.season}**` : r.season, r.team, r.games, fmt(r.value, m)])), ...notes].join("\n\n") };
@@ -470,6 +492,7 @@ async function player(P, q) {
   }
   const shown = (wants == null && q.when ? range : all.filter(r => c.s[r] <= s)).slice(-8).reverse();
   out.push(md(["Season", "Team", "Games", ...ms.map(x => SHORT[x.id]), ...(f && fp ? ["Finish"] : [])], shown.map(r => { const at = place(c.s[r]); return [c.s[r], c.teams[c.team[r]] || "", c.g[r], ...vs.map((v, i) => fmt(round(v.at(r)), ms[i])), ...(f && fp ? [at ? at.pos + at.rank : "–"] : [])]; })));
+  if (shown.some(r => ms.some(x => inGap(gapOf(c, x), c.s[r])))) out.push("A dash means there are no numbers for that stat that year.");
   if (all.length > shown.length && wants == null) out.push(`Showing the last ${shown.length} seasons.`);
   if (fp) assumed.push(`finishes by ${SCORING[scoring]} total points`);
   return { step: `Looking up ${name}`, rows: shown.map(r => ({ season: c.s[r], team: c.teams[c.team[r]] || "", games: c.g[r], ...Object.fromEntries(ms.map((x, i) => [x.id, round(vs[i].at(r))])) })), finish: fp, assumed, text: out.join("\n\n") };

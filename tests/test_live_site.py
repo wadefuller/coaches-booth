@@ -78,9 +78,10 @@ METRICS = {
     "tackles for loss": "def_tackles_for_loss", "passes defended": "def_pass_defended", "quarterback hits": "def_qb_hits",
     "punt return yards": "punt_return_yards", "kick return yards": "kickoff_return_yards", "passing EPA": "passing_epa",
     "completions": "completions", "pass attempts": "attempts", "rushing yards": "rushing_yards",
-    "receiving touchdowns": "receiving_tds",
+    "receiving touchdowns": "receiving_tds", "air yards": "receiving_air_yards", "passing air yards": "passing_air_yards",
+    "air yards per target": "average_depth_of_target", "air yards per attempt": "average_pass_depth",
 }
-SCOPES = [("this year", {}), ("in 1999", {"season": 1999}), ("in 2013", {"season": 2013}),
+SCOPES = [("this year", {}), ("in 1999", {"season": 1999}), ("in 2007", {"season": 2007}), ("in 2013", {"season": 2013}),
           ("in a season", {"all_seasons": True}), ("in the 2019 playoffs", {"season": 2019, "season_type": "POST"})]
 FILTERS = [
     ("Which running back had the most receptions in 2020?", dict(metric="receptions", season=2020, position="RB")),
@@ -90,6 +91,9 @@ FILTERS = [
     ("Which tight end had the most fantasy points per game in 2023?", dict(metric="fantasy_ppg", season=2023, position="TE")),
     ("Which quarterback threw the most interceptions in 2022?", dict(metric="interceptions_thrown", season=2022, position="QB")),
     ("Who threw the most touchdowns in 2007?", dict(metric="passing_tds", season=2007)),
+    ("Which quarterback had the most air yards in 2019?", dict(metric="passing_air_yards", season=2019, position="QB")),
+    ("Who threw for the most air yards in 2006?", dict(metric="passing_air_yards", season=2006)),
+    ("Which tight end had the highest aDOT in 2023?", dict(metric="average_depth_of_target", season=2023, position="TE")),
     ("Who rushed for the most yards in 2012?", dict(metric="rushing_yards", season=2012)),
 ]
 
@@ -99,7 +103,13 @@ def test_leaders_agree(ask, wh):
              for say, metric in METRICS.items() for when, scope in SCOPES] + FILTERS
     wrong = []
     for (question, kw), got in zip(cases, ask(*[q for q, _ in cases])):
-        want = [(r["rank"], r["player"], r["season"], list(r.values())[-1]) for r in rows(wh, answers.leaders, **kw)
+        try:
+            found = rows(wh, answers.leaders, **kw)
+        except answers.BadRequest:  # never collected that season: both must say so
+            if got["answer"] is not None or "nothing for" not in got["events"][-1]["text"]:
+                wrong.append((question, "should have declined"))
+            continue
+        want = [(r["rank"], r["player"], r["season"], list(r.values())[-1]) for r in found
                 if (list(r.values())[-1] or 0) > 0]
         have = [(r["rank"], r["player"], r["season"], r["value"]) for r in (got["answer"] or {"rows": []})["rows"]]
         # Names can be spelled two ways across seasons, so compare what must not differ.
@@ -229,3 +239,17 @@ def test_the_site_talks_like_a_person(ask, built):
     said += [r["a"] for r in json.loads((site.LIVE / "recorded.json").read_text())]
     for text in said:
         assert not re.search(r"\bI\b(?!-)|\bI'm\b|Claude|database|Bottom line|undefined|NaN", text), text[:300]
+
+
+def test_seasons_a_stat_was_not_collected(ask):
+    """2007 has 14 recorded targets league-wide. A leader named from those is wrong."""
+    gone, tfl, career, line, one = ask(
+        "Who had the most targets in 2007?", "Most tackles for loss in 2008", "Who has the most air yards since 1999?",
+        "Randy Moss 2007", "How many air yards did Randy Moss have in 2007?")
+    for got in (gone, tfl, one):
+        assert got["answer"] is None and "nothing for" in got["events"][-1]["text"]
+    assert "only go back to 2009" in career["answer"]["text"]
+    assert "since 2009" in career["answer"]["text"] and "since 1999" not in career["answer"]["text"]
+    assert "A dash means" in line["answer"]["text"]
+    moss = next(r for r in line["answer"]["rows"] if r["season"] == 2007)
+    assert moss["targets"] is None and moss["receiving_air_yards"] is None and moss["receiving_yards"] == 1493

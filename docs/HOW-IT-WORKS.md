@@ -60,6 +60,10 @@ It is rendered into the prompt and executed on every build. `fantasy_weekly`
 and `fantasy_finishes` hold the fantasy definitions, using each season's roster
 position because the stats feed stamps one position on a whole career.
 
+It also lists `gaps`: seasons where a column exists but was never really collected,
+such as targets in 2003-2008 or air yards before 2009 (2006 for passers). Both
+versions say so instead of naming a leader from a few stray values.
+
 ```bash
 export ANTHROPIC_API_KEY=...                       # required for `ask` only
 uv run coaches-booth ask "Who led the NFL in receiving yards in 2024?"
@@ -254,7 +258,7 @@ builds, and it is the highest-value section of the prompt.
 </picture>
 
 ```bash
-uv run python evals/run.py                    # all 59 questions, about a minute
+uv run python evals/run.py                    # all 64 questions, about a minute
 uv run python evals/run.py --only phi_third   # one question
 ```
 
@@ -264,10 +268,9 @@ tools. `data` checks the tool result; `answer` checks the written reply. They ar
 scored separately. Runs are logged in `evals/history.csv`; full replies go to
 `evals/results/` (not committed).
 
-2026-12-23, claude-opus-5-5, two runs in a row: **answer 59/59, data 51/52**, after
-fixing the scorer to accept "Cam Little's" and two more ways of saying kickers
-aren't scored. The one `data` miss is
-a scorer limit: the query returned 12 and 2, and Claude correctly wrote 14.
+2026-12-23, claude-opus-5-5: **answer 64/64, data 53/55**. Both `data` misses are
+a scorer limit: the query returned the parts (12 and 2, or 16 and 2) and Claude
+correctly wrote the total.
 
 How far to trust that number:
 

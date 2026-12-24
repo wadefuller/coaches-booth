@@ -65,3 +65,30 @@ def test_player_lookup_says_which_teams():
     finally:
         wh.con.close()
     assert "AMBIGUOUS" in found and "TB 2010-2013" in found and "SEA 2010-2011" in found
+
+
+def test_missing_seasons_are_exactly_the_ones_listed(con):
+    """`gaps` in metrics.yaml must match the feed. A season missing from the list
+    names wrong leaders; a season the feed later fills in is needlessly refused."""
+    import statistics
+
+    from coaches_booth import metrics
+
+    ours = [c for c in metrics.gaps() if c not in ("pacr", "racr", "wopr", "air_yards_share", "target_share", "passing_cpoe",
+                                                   "passing_yards_after_catch")]
+    rows = con.execute(f"SELECT season, {', '.join(f'sum({c}) / count(DISTINCT game_id)' for c in ours)} "
+                       "FROM player_stats_week GROUP BY season").fetchall()
+    for i, col in enumerate(ours, 1):
+        per_game = {r[0]: r[i] or 0 for r in rows}
+        usual = statistics.median(v for y, v in per_game.items() if y not in metrics.gaps()[col])
+        thin = {y for y, v in per_game.items() if v < 0.3 * usual}
+        assert thin == set(metrics.gaps()[col]), col
+
+
+def test_air_yards_match_play_by_play(con):
+    off = con.execute("""
+        WITH plays AS (SELECT receiver_player_id AS player_id, season, season_type, sum(air_yards) AS air
+                       FROM pbp WHERE play_type = 'pass' AND down IS NOT NULL AND season >= 2009 GROUP BY ALL)
+        SELECT count(*) FILTER (abs(air - receiving_air_yards) > 5), count(*)
+        FROM plays JOIN player_season_stats USING (player_id, season, season_type) WHERE targets >= 20""").fetchone()
+    assert off[1] > 3000 and off[0] <= 5

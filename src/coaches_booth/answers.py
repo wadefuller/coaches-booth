@@ -147,6 +147,12 @@ def _find_metric(wh: tools.Warehouse, name: str) -> metrics.Metric:
                      "column of player_season_stats.")
 
 
+def _covered(m: metrics.Metric, season: int) -> None:
+    if season in m.missing:
+        raise BadRequest(f"No usable {m.id} data for {season}: it was not collected for "
+                         f"{metrics.span(m.missing)}. Say so; do not work it out another way.")
+
+
 # --------------------------------------------------------------- leaders ----
 def leaders(
     wh: tools.Warehouse,
@@ -170,11 +176,14 @@ def leaders(
     assumed, notes = [f"{m.id} = {m.definition.rstrip('.')}"], []
 
     if all_seasons:
-        season_sql = "TRUE"
+        season_sql = f"s.season NOT IN ({', '.join(map(str, sorted(m.missing)))})" if m.missing else "TRUE"
         assumed.append("best single seasons since 1999, not career totals")
+        if m.missing:
+            assumed.append(f"no usable {m.id} data for {metrics.span(m.missing)}, so those seasons are left out")
         weeks = FULL_SEASON_WEEKS
     else:
         params["season"] = _season(wh, season)
+        _covered(m, params["season"])
         season_sql = "s.season = $season"
         assumed.append(_season_label(wh, params["season"]))
         weeks = _scalar(wh, "SELECT count(DISTINCT week) FROM player_stats_week "
@@ -340,6 +349,7 @@ def streak(
             close = difflib.get_close_matches(col, columns, 6, 0.5)
             raise BadRequest(f"Unknown weekly stat {stat!r}."
                              + (f" Closest: {', '.join(close)}." if close else ""))
+        weekly = metrics.Metric(col, (), "", "player_stats_week", col)
         label, col = col.replace("_", " "), f"f.{col}"
         source = "player_stats_week f JOIN player_season_position p USING (player_id, season)"
 
@@ -357,6 +367,10 @@ def streak(
     if season is not None:
         params["season"] = _season(wh, season)
         where.append("f.season = $season")
+        if not fantasy:
+            _covered(weekly, params["season"])
+    elif not fantasy and weekly.missing:
+        where.append(f"f.season NOT IN ({', '.join(map(str, sorted(weekly.missing)))})")
     part = "player_id" if across_seasons else "player_id, season"
 
     through, week = wh.con.execute(
@@ -369,6 +383,8 @@ def streak(
         f"{params['season']} only" if season is not None else "1999 onward",
         f"data through {through:%B %-d, %Y} (week {week}; nothing later has been played or loaded)",
     ]
+    if season is None and not fantasy and weekly.missing:
+        assumed.append(f"no usable data for {metrics.span(weekly.missing)}, so those seasons are left out")
     if player:
         assumed.insert(0, display)
     log_sql = f"""

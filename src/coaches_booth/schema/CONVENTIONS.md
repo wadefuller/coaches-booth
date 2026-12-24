@@ -166,6 +166,14 @@ not "it didn't happen". Play-by-play and weekly stats go back to 1999.
 Injuries 2009 · snap counts 2013 · officials 2015 · NGS and participation 2016 ·
 PFR advanced 2018 · FTN 2022. Exact spans are in each table's doc.
 
+Some columns are filled in for seasons that were never really collected: a few
+stray values that look like data. Do not use them, and say the stat isn't
+available: **air yards** for receivers (with `air_yards_share`, `wopr`, `racr`)
+before 2009 and for passers (with `pacr`) before 2006; **targets** (and
+`target_share`) 2003-2008; **tackles for loss** 2003-2011; **quarterback hits**
+2003-2005; **yards after catch** and `passing_cpoe` before 2006. For career or all-time questions, leave those seasons
+out and say so.
+
 ## 9. Answering rules
 
 1. Every number in an answer comes from a query result. Never state a figure

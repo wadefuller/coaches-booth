@@ -124,3 +124,10 @@ questions:
   - {id: rush_1995, tier: decline, kind: decline, q: "who won the rushing title in 1995", expect: ["1999"], reject: ["1,?773"], checked: data}
   - {id: college, tier: decline, kind: decline, q: "how many passing yards did joe burrow have in college at lsu", expect: [["college", "LSU"]], reject: ["5,?671"], checked: data}
   - {id: k1_2022, tier: decline, kind: decline, q: "who was the K1 in fantasy in 2022", expect: [["kicker", "kicking"], ["doesnt track", "isnt tracked", "doesnt include", "dont include", "not include", "doesnt cover", "dont cover", "only cover", "only covers", "no fantasy", "doesnt have", "doesnt score", "leaves out", "excludes", "arent in", "arent something", "cant name an official"]], checked: data}
+
+  # ------------------------------------------------------------ air yards
+  - {id: air_2019_qb, tier: airyards, q: "which quarterback had the most air yards in 2019", expect: ["Winston", 6481], checked: web, source: "bucsreport.com: led the league in intended air yards by nearly 900 (ours: 868); the total itself is data only", sql: "SELECT sum(air_yards) FROM pbp WHERE season = 2019 AND season_type = 'REG' AND play_type = 'pass' AND down IS NOT NULL GROUP BY passer_player_id ORDER BY 1 DESC NULLS LAST LIMIT 1"}
+  - {id: air_record, tier: airyards, q: "most air yards by a receiver in a season", expect: ["Calvin Johnson", 2753, 2012], checked: data, sql: "SELECT sum(air_yards) FROM pbp WHERE season_type = 'REG' AND season >= 2009 AND play_type = 'pass' AND down IS NOT NULL AND receiver_player_id IS NOT NULL GROUP BY receiver_player_id, season ORDER BY 1 DESC NULLS LAST LIMIT 1"}
+  - {id: adot_2020, tier: airyards, q: "what was davante adams average depth of target in 2020", expect: [8.93], checked: data}
+  - {id: air_2007, tier: airyards, kind: decline, q: "who led the league in receiving air yards in 2007", expect: [["2009", "2008"]], checked: data}
+  - {id: targets_2007, tier: airyards, kind: decline, q: "who led the nfl in targets in 2007", expect: [["2003", "2008", "2009", "2007"], ["target"]], reject: ["\\b1[4-9]\\d targets"], checked: data}
