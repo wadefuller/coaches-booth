@@ -11,6 +11,7 @@
 #   where    always applied
 #   volume, minimum  full-season minimum for rate stats; `leaders` scales it down
 #                    while a season is in progress
+#   low      true where the best number is the lowest
 #
 # `gaps` lists seasons a column exists for but was never really collected (a few
 # stray values, not zero). Every metric using the column inherits the gap, so
@@ -27,6 +28,7 @@ defaults:
 
 gaps:
   passing_air_yards: [1999, 2005]
+  passing_deep_attempts: [1999, 2005]
   pacr: [1999, 2005]
   receiving_air_yards: [1999, 2008]
   air_yards_share: [1999, 2008]
@@ -40,6 +42,35 @@ gaps:
   passing_yards_after_catch: [1999, 2005]
   receiving_yards_after_catch: [1999, 2005]
   passing_cpoe: [1999, 2005]
+  red_zone_targets: [2003, 2008]
+  snap_share: [1999, 2012]
+  routes: [1999, 2015]
+  time_to_throw: [1999, 2015]
+  separation: [1999, 2015]
+  rushing_yards_over_expected_per_carry: [1999, 2017]
+  yards_after_contact_per_carry: [1999, 2017]
+  broken_tackles: [1999, 2017]
+  pressures: [1999, 2017]
+  missed_tackle_rate: [1999, 2017]
+  bad_throw_rate: [1999, 2017]
+  turnover_worthy_rate: [1999, 2021]
+  yac_over_expected: [1999, 2005]
+  play_action_rate: [1999, 2021]
+  blitz_rate_faced: [1999, 2021]
+  dropbacks_vs_blitz: [1999, 2021]
+  blitz_rate: [1999, 2021]
+  motion_rate: [1999, 2021]
+  contested_targets: [1999, 2022]
+  pressure_rate_faced: [1999, 2017]
+  dropbacks_vs_man: [1999, 2017]
+  dropbacks_vs_zone: [1999, 2017]
+  routes_vs_man: [1999, 2017]
+  routes_vs_zone: [1999, 2017]
+  drops: [1999, 2017]
+  drop_rate: [1999, 2017]
+
+# Published once a season is over, so the current one is empty until then.
+after_season: [routes, dropbacks_vs_man, dropbacks_vs_zone, routes_vs_man, routes_vs_zone]
 
 metrics:
   - id: sacks
@@ -107,6 +138,7 @@ metrics:
     from: player_season_stats
     sql: completions / nullif(attempts, 0)
     volume: attempts
+    percent: true
     minimum: 200
   - id: receiving_air_yards
     synonyms: [air yards, receiver air yards, intended air yards]
@@ -132,6 +164,32 @@ metrics:
     sql: passing_air_yards / nullif(attempts, 0)
     volume: attempts
     minimum: 200
+  - id: deep_throws
+    synonyms: [deep balls, deep passes, deep attempts, deep shots]
+    definition: Passes thrown 20 or more yards past the line of scrimmage, complete or not. `passing_20` is different, completions that gained 20.
+    from: player_season_stats
+    sql: passing_deep_attempts
+  - id: deep_throw_rate
+    synonyms: [deep throw rate, deep ball rate, deep pass rate, deep attempt rate]
+    definition: Share of pass attempts thrown 20 or more yards past the line of scrimmage.
+    from: player_season_stats
+    sql: passing_deep_attempts / nullif(attempts, 0)
+    volume: attempts
+    percent: true
+    minimum: 200
+  - id: long_runs
+    synonyms: [explosive runs, big runs, 10-yard runs]
+    definition: Runs that gained 10 or more yards.
+    from: player_season_stats
+    sql: rushing_10
+  - id: long_run_rate
+    synonyms: [long run rate, explosive run rate, explosive rush rate, big run rate]
+    definition: Share of carries that gained 10 or more yards.
+    from: player_season_stats
+    sql: rushing_10 / nullif(carries, 0)
+    volume: carries
+    percent: true
+    minimum: 100
   - id: targets
     synonyms: [targets, times targeted]
     definition: Passes thrown to a player.
@@ -143,6 +201,7 @@ metrics:
     from: player_season_stats
     sql: receptions / nullif(targets, 0)
     volume: targets
+    percent: true
     minimum: 50
   - id: interceptions_thrown
     synonyms: [interceptions thrown, INTs thrown, passes intercepted]
@@ -164,3 +223,307 @@ metrics:
     definition: Field goals made.
     from: player_season_stats
     sql: fg_made
+  - id: target_share
+    synonyms: [target share, share of targets]
+    definition: Share of his team's targets that went to the player, in the games he had a stat in.
+    from: player_season_stats
+    sql: target_share
+    volume: targets
+    percent: true
+    minimum: 50
+    family: WR/TE
+  - id: snap_share
+    synonyms: [snap share, snap percentage, snap rate, offensive snap share]
+    definition: Share of his team's offensive snaps a running back, receiver or tight end was on the field for, in the games he was active. For other positions query `snap_counts`.
+    from: player_season_stats
+    sql: snap_share
+    volume: offense_snaps
+    percent: true
+    minimum: 300
+    family: other
+  - id: yards_per_route_run
+    synonyms: [YPRR, yards per route]
+    definition: Receiving yards per route, for receivers and tight ends. A route is a pass play he was on the field for, an estimate that includes the odd play he stayed in to block, so it reads a little lower than sites that chart routes.
+    from: player_season_stats
+    sql: yards_per_route_run
+    volume: routes
+    minimum: 200
+    family: WR/TE
+  - id: targets_per_route_run
+    synonyms: [TPRR, targets per route, target rate per route]
+    definition: Share of a receiver's or tight end's routes on which he was thrown to. Routes are estimated as in yards_per_route_run.
+    from: player_season_stats
+    sql: targets_per_route_run
+    volume: routes
+    percent: true
+    minimum: 200
+    family: WR/TE
+  - id: red_zone_targets
+    synonyms: [red zone targets, targets in the red zone, targets inside the 20]
+    definition: Passes thrown to a player with the ball at or inside the opponent's 20.
+    from: player_season_stats
+    sql: red_zone_targets
+    family: WR/TE
+  - id: carries_inside_5
+    synonyms: [carries inside the 5, goal line carries, inside-5 carries]
+    definition: Carries with the ball at or inside the opponent's 5. Kneel-downs don't count.
+    from: player_season_stats
+    sql: carries_inside_5
+    family: RB
+  - id: rushing_success_rate
+    synonyms: [rushing success rate, success rate (running back), run success rate]
+    definition: Share of runs that improved the team's expected points, so 4 yards on 3rd and 3 counts and 4 yards on 3rd and 8 doesn't. Kneel-downs left out.
+    from: player_season_stats
+    sql: rushing_success_rate
+    volume: carries
+    percent: true
+    minimum: 100
+    family: RB
+  - id: passing_cpoe
+    synonyms: [CPOE, completion percentage over expected, completion rate over expected]
+    definition: Completion percentage minus what an average passer would complete on the same throws, in percentage points.
+    from: player_season_stats
+    sql: passing_cpoe
+    volume: attempts
+    minimum: 200
+    family: QB
+  - id: epa_per_dropback
+    synonyms: [EPA per dropback, EPA per play (quarterback), quarterback efficiency]
+    definition: Expected points added per dropback, counting throws, sacks and scrambles. EPA is how much a play helped the team's chance to score, in points.
+    from: player_season_stats
+    sql: epa_per_dropback
+    volume: dropbacks
+    minimum: 200
+    family: QB
+  - id: turnovers
+    synonyms: [turnovers, giveaways]
+    definition: Interceptions thrown plus fumbles lost. For a team, every ball it gave away.
+    from: player_season_stats
+    sql: passing_interceptions + fumbles_lost_total
+    family: QB
+  - id: takeaways
+    synonyms: [takeaways, turnovers forced, forced turnovers]
+    definition: Interceptions made plus opponents' fumbles recovered.
+    from: player_season_stats
+    sql: def_interceptions + fumble_recovery_opp
+    family: DEF
+  - id: time_to_throw
+    synonyms: [time to throw, release time, quickest release]
+    definition: Average seconds from snap to throw, from Next Gen Stats tracking. Neither end is better; scramblers hold it longest. Regular season only.
+    from: player_season_stats
+    sql: time_to_throw
+    volume: attempts
+    minimum: 200
+    family: QB
+  - id: sack_rate
+    synonyms: [sack rate, sack percentage]
+    definition: Sacks taken per pass play (attempts plus sacks).
+    from: player_season_stats
+    sql: sacks_suffered / nullif(attempts + sacks_suffered, 0)
+    volume: attempts
+    minimum: 200
+    percent: true
+    low: true
+    family: QB
+  - id: bad_throw_rate
+    synonyms: [bad throw rate, off-target rate, poor throw percentage]
+    definition: Share of pass attempts Pro Football Reference charted as poor throws. Throwaways count as attempts, so its own page reads a little higher. Holiday games it never charted are left out.
+    from: player_season_stats
+    sql: bad_throw_rate
+    volume: attempts
+    minimum: 200
+    percent: true
+    low: true
+    family: QB
+  - id: turnover_worthy_rate
+    synonyms: [turnover-worthy throw rate, interception-worthy rate]
+    definition: Share of pass attempts FTN charted as deserving to be intercepted, caught or not. Charters flagged far more in 2022 than since, so compare players within a season.
+    from: player_season_stats
+    sql: turnover_worthy_rate
+    volume: attempts
+    minimum: 200
+    percent: true
+    low: true
+    family: QB
+  - id: separation
+    synonyms: [separation, average separation]
+    definition: Average yards to the nearest defender when the ball arrives, from Next Gen Stats tracking. Regular season only.
+    from: player_season_stats
+    sql: separation
+    volume: targets
+    minimum: 50
+    family: WR/TE
+  - id: yac_over_expected
+    synonyms: [YAC over expected, yards after catch over expected]
+    definition: Yards after the catch minus what an average player gets from the same catch, per catch, by nflverse's play-by-play model. Next Gen Stats has its own version that reads higher.
+    from: player_season_stats
+    sql: yac_over_expected
+    volume: receptions
+    minimum: 40
+    family: WR/TE
+  - id: rushing_yards_over_expected_per_carry
+    synonyms: [rushing yards over expected, RYOE, RYOE per attempt]
+    definition: Rushing yards per carry beyond what the blocking and defenders allowed for, from Next Gen Stats tracking. Running backs, regular season only.
+    from: player_season_stats
+    sql: rushing_yards_over_expected_per_carry
+    volume: carries
+    minimum: 100
+    family: RB
+  - id: yards_after_contact_per_carry
+    synonyms: [yards after contact, yards after contact per attempt]
+    definition: Rushing yards gained after the first defender touched him, per carry, charted by Pro Football Reference. Holiday games it never charted are left out.
+    from: player_season_stats
+    sql: yards_after_contact_per_carry
+    volume: carries
+    minimum: 100
+    family: RB
+  - id: broken_tackles
+    synonyms: [broken tackles, tackles broken]
+    definition: Tackles a ball carrier broke on runs and catches, charted by Pro Football Reference. A few holiday games a year were never charted, so a total can miss a game.
+    from: player_season_stats
+    sql: broken_tackles
+    family: RB
+  - id: pressures
+    synonyms: [pressures, quarterback pressures, QB pressures]
+    definition: Sacks, hits and hurries by a pass rusher, charted by Pro Football Reference. Other sites chart their own and often count more. A few holiday games a year were only partly charted.
+    from: player_season_stats
+    sql: pressures
+    family: DEF
+  - id: missed_tackle_rate
+    synonyms: [missed tackle rate, missed tackle percentage]
+    definition: Missed tackles over tackles tried, charted by Pro Football Reference. Holiday games it never charted are left out. It charted fewer misses in 2022, so compare players within a season.
+    from: player_season_stats
+    sql: missed_tackle_rate
+    volume: tackle_tries
+    minimum: 50
+    percent: true
+    low: true
+    family: DEF
+  - id: play_action_rate
+    synonyms: [play-action rate]
+    definition: Share of dropbacks with a run fake, charted by FTN.
+    from: player_season_stats
+    sql: play_action_rate
+    volume: attempts
+    minimum: 200
+    percent: true
+    family: QB
+  - id: blitz_rate_faced
+    synonyms: [how often blitzed]
+    definition: Share of a passer's dropbacks with at least one blitzer, charted by FTN.
+    from: player_season_stats
+    sql: blitz_rate_faced
+    volume: attempts
+    minimum: 200
+    percent: true
+    family: QB
+  - id: epa_vs_blitz
+    synonyms: [EPA against the blitz, best against the blitz]
+    definition: EPA per dropback when at least one defender blitzed.
+    from: player_season_stats
+    sql: epa_vs_blitz
+    volume: dropbacks_vs_blitz
+    minimum: 50
+    family: QB
+  - id: pressure_rate_faced
+    synonyms: [pressure rate allowed, how often pressured]
+    definition: Pressures per dropback, charted by Pro Football Reference. Other sites count more.
+    from: player_season_stats
+    sql: pressure_rate_faced
+    volume: attempts
+    minimum: 200
+    percent: true
+    low: true
+    family: QB
+  - id: epa_vs_man
+    synonyms: [EPA against man coverage]
+    definition: EPA per dropback against man coverage. Man was charted more often from 2023, so compare within a season.
+    from: player_season_stats
+    sql: epa_vs_man
+    volume: dropbacks_vs_man
+    minimum: 50
+    family: QB
+  - id: epa_vs_zone
+    synonyms: [EPA against zone coverage]
+    definition: EPA per dropback against zone coverage.
+    from: player_season_stats
+    sql: epa_vs_zone
+    volume: dropbacks_vs_zone
+    minimum: 100
+    family: QB
+  - id: yards_per_route_vs_man
+    synonyms: [yards per route run against man, best receiver against man]
+    definition: Yards per route run against man coverage, receivers and tight ends. Man was charted more often from 2023, so compare within a season.
+    from: player_season_stats
+    sql: yards_per_route_vs_man
+    volume: routes_vs_man
+    minimum: 75
+    family: WR/TE
+  - id: yards_per_route_vs_zone
+    synonyms: [yards per route run against zone, best receiver against zone]
+    definition: Yards per route run against zone coverage, receivers and tight ends.
+    from: player_season_stats
+    sql: yards_per_route_vs_zone
+    volume: routes_vs_zone
+    minimum: 150
+    family: WR/TE
+  - id: drops
+    synonyms: [dropped passes]
+    definition: Passes a receiver dropped, charted by Pro Football Reference. Scorers disagree on drops, and a few holiday games a year were never charted.
+    from: player_season_stats
+    sql: drops
+    family: WR/TE
+  - id: drop_rate
+    synonyms: [drop percentage]
+    definition: Drops per target, charted by Pro Football Reference.
+    from: player_season_stats
+    sql: drop_rate
+    volume: targets
+    minimum: 50
+    percent: true
+    low: true
+    family: WR/TE
+  - id: contested_catch_rate
+    synonyms: [contested catch percentage]
+    definition: Share of contested targets caught, charted by FTN.
+    from: player_season_stats
+    sql: contested_catch_rate
+    volume: contested_targets
+    minimum: 12
+    percent: true
+    family: WR/TE
+  - id: points_per_drive
+    synonyms: [points scored per drive]
+    definition: Points an offense scored per drive. Kneel-downs and return touchdowns are left out.
+    from: team_season_stats
+    sql: points_per_drive
+    family: team
+  - id: points_allowed_per_drive
+    synonyms: [points per drive allowed]
+    definition: Points a defense gave up per drive. Kneel-downs and return touchdowns are left out.
+    from: team_season_stats
+    sql: points_allowed_per_drive
+    low: true
+    family: team
+  - id: three_and_out_rate
+    synonyms: [three and outs]
+    definition: Share of an offense's drives that punted after three plays or fewer without a first down.
+    from: team_season_stats
+    sql: three_and_out_rate
+    percent: true
+    low: true
+    family: team
+  - id: blitz_rate
+    synonyms: [how often a defense blitzes]
+    definition: Share of opponents' dropbacks where a defense sent at least one blitzer, charted by FTN.
+    from: team_season_stats
+    sql: blitz_rate
+    percent: true
+    family: team
+  - id: motion_rate
+    synonyms: [pre-snap motion rate]
+    definition: Share of an offense's runs and dropbacks with a player in motion, charted by FTN.
+    from: team_season_stats
+    sql: motion_rate
+    percent: true
+    family: team

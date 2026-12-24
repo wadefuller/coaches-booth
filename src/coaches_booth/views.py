@@ -32,9 +32,9 @@ _STAT_ID_COLS = {
 }
 _TEAM_ID_COLS = {"season", "week", "team", "season_type", "game_id", "opponent_team"}
 
-# Rate stats are averaged over games, not summed -- summing a share yields
-# nonsense like a 340% target share.
-_MEAN_COLS = {
+# Weekly rates that can be neither summed nor averaged: a two-target game must not
+# weigh as much as a twelve-target one. The views work them out from season totals.
+_WEEKLY_RATES = {
     "target_share", "air_yards_share", "wopr", "racr", "pacr", "passing_cpoe",
 }
 # Longest-of columns: a season's longest kick is the max, not the sum.
@@ -63,9 +63,9 @@ def _numeric_measures(
 def _rollup_exprs(measures: list[str]) -> str:
     parts = []
     for m in measures:
-        if m in _MEAN_COLS:
-            parts.append(f'avg("{m}") AS "{m}"')
-        elif m in _MAX_COLS:
+        if m in _WEEKLY_RATES:
+            continue
+        if m in _MAX_COLS:
             parts.append(f'max("{m}") AS "{m}"')
         elif m in _RATIO_COLS:
             made, att = _RATIO_COLS[m]
@@ -117,13 +117,274 @@ def create_game_results(con: duckdb.DuckDBPyConnection) -> None:
     )
 
 
+def create_season_counts(con: duckdb.DuckDBPyConnection) -> None:
+    """What the stats feed doesn't count, per player, team and season: added up
+    from play-by-play, players on the field, and snap counts. Stored, because
+    those are slow to scan. NULL means not collected, never zero.
+
+    * Deep throws: 20+ air yards (the feed's passing_20 is completions that
+      GAINED 20). Air yards and expected completions start in 2006.
+    * Routes: pass plays a receiver or tight end was on the field for. Nobody
+      publishes who ran a route on each play, so this counts a few plays where
+      a tight end blocked. 2016+, and each season arrives after it ends.
+    * Snap share is offensive snaps by backs, receivers and tight ends. 2013+.
+    * Pro Football Reference charts bad throws, contact, broken and missed tackles
+      and pressures, 2018+. It never charted a handful of holiday games a year and the
+      feed stores those as zeros, so the rates leave out games where nobody has any. FTN flags throws that should have been picked, 2022+.
+    * Next Gen Stats (tracking, 2016+, yards over expected 2018+) publishes a season
+      figure only for players with enough volume, and none for the playoffs.
+    * FTN also charts play action, blitzes and motion, 2022+, and contested targets,
+      which it counted differently before 2023. Man and zone coverage is 2018+; a new
+      provider from 2023 calls more plays man, and a season arrives after it ends.
+    * Drives leave out ones that were only kneel-downs or a return. Points are the
+      offense's own: touchdowns, conversions and field goals.
+    """
+    con.execute("""
+        CREATE OR REPLACE TABLE season_counts AS
+        WITH plays AS (
+            SELECT *, canon_team(posteam) AS team FROM pbp WHERE down IS NOT NULL
+        ), skill AS (
+            SELECT player_id, season, fantasy_position AS pos FROM player_season_position
+            WHERE fantasy_position IN ('RB', 'WR', 'TE')
+        ), charted AS (
+            SELECT game_id FROM pfr_pass_week GROUP BY 1 HAVING sum(passing_bad_throws) > 0
+        ), drives AS (
+            SELECT season, season_type, any_value(canon_team(posteam)) FILTER (WHERE down IS NOT NULL) AS team,
+                   any_value(canon_team(defteam)) FILTER (WHERE down IS NOT NULL) AS against,
+                   any_value(fixed_drive_result) AS result, max(first_down) AS moved,
+                   count(*) FILTER (WHERE down IS NOT NULL AND qb_kneel = 0 AND (pass_attempt = 1 OR rush_attempt = 1)) AS snaps,
+                   sum(CASE WHEN touchdown = 1 AND td_team = posteam THEN 6 ELSE 0 END
+                       + CASE WHEN field_goal_result = 'made' THEN 3 ELSE 0 END
+                       + CASE WHEN extra_point_result = 'good' THEN 1 ELSE 0 END
+                       + CASE WHEN two_point_conv_result = 'success' THEN 2 ELSE 0 END) AS points
+            FROM pbp GROUP BY season, season_type, game_id, fixed_drive HAVING snaps > 0
+        ), parts AS (
+            SELECT passer_player_id AS player_id, team, season, season_type,
+                   sum(CASE WHEN season >= 2006 THEN (coalesce(air_yards, 0) >= 20)::INT END) AS deep,
+                   sum(cpoe) AS cpoe_sum, count(cpoe) AS cpoe_throws, count(*) AS throws
+            FROM plays WHERE pass_attempt = 1 AND sack = 0 GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT coalesce(passer_player_id, rusher_player_id) AS player_id, team, season, season_type,
+                   count(qb_epa) AS dropbacks, sum(qb_epa) AS dropback_epa
+            FROM plays WHERE qb_dropback = 1 GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT rusher_player_id AS player_id, team, season, season_type,
+                   count(success) AS rushes, sum(success) AS rush_successes,
+                   count(*) FILTER (WHERE yardline_100 <= 5) AS inside_5
+            FROM plays WHERE rush_attempt = 1 AND qb_kneel = 0 GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT receiver_player_id AS player_id, team, season, season_type,
+                   count(*) FILTER (WHERE yardline_100 <= 20) AS red_zone
+            FROM plays WHERE pass_attempt = 1 AND sack = 0 AND season NOT BETWEEN 2003 AND 2008 GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT r.player_id, r.team, r.season, r.season_type, count(*) AS routes,
+                   count(*) FILTER (WHERE r.receiver_player_id = r.player_id) AS route_targets,
+                   coalesce(sum(r.receiving_yards) FILTER (WHERE r.receiver_player_id = r.player_id), 0) AS route_yards,
+                   count(*) FILTER (WHERE r.cover = 'MAN_COVERAGE') AS man_routes,
+                   sum(r.receiving_yards) FILTER (WHERE r.receiver_player_id = r.player_id AND r.cover = 'MAN_COVERAGE') AS man_yards,
+                   count(*) FILTER (WHERE r.cover = 'ZONE_COVERAGE') AS zone_routes,
+                   sum(r.receiving_yards) FILTER (WHERE r.receiver_player_id = r.player_id AND r.cover = 'ZONE_COVERAGE') AS zone_yards
+            FROM (SELECT unnest(string_split(o.offense_players, ';')) AS player_id, p.team, p.season,
+                         p.season_type, p.receiver_player_id, p.receiving_yards, o.defense_man_zone_type AS cover
+                  FROM participation o JOIN plays p ON p.game_id = o.nflverse_game_id AND p.play_id = o.play_id
+                  WHERE p.qb_dropback = 1 AND o.offense_players <> '') r
+            JOIN skill k ON k.player_id = r.player_id AND k.season = r.season AND k.pos <> 'RB'
+            GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT i.gsis_id AS player_id, canon_team(s.team) AS team, s.season,
+                   CASE WHEN s.game_type = 'REG' THEN 'REG' ELSE 'POST' END AS season_type,
+                   sum(s.offense_snaps) AS snaps, sum(t.snaps) AS team_snaps
+            FROM snap_counts s
+            JOIN (SELECT game_id, team, max(offense_snaps) AS snaps FROM snap_counts GROUP BY ALL) t USING (game_id, team)
+            JOIN players i ON i.pfr_id = s.pfr_player_id
+            JOIN skill k ON k.player_id = i.gsis_id AND k.season = s.season
+            GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT receiver_player_id AS player_id, team, season, season_type,
+                   sum(yards_after_catch - xyac_mean_yardage) AS yac_extra,
+                   count(yards_after_catch - xyac_mean_yardage) AS yac_catches
+            FROM plays WHERE complete_pass = 1 AND season >= 2006 GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT p.passer_player_id AS player_id, p.team, p.season, p.season_type,
+                   count(*) FILTER (WHERE f.is_interception_worthy) AS worthy
+            FROM ftn_charting f JOIN plays p ON p.game_id = f.nflverse_game_id AND p.play_id = f.nflverse_play_id
+            WHERE p.pass_attempt = 1 AND p.sack = 0 GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT i.gsis_id AS player_id, canon_team(w.team) AS team, w.season,
+                   CASE WHEN w.game_type = 'REG' THEN 'REG' ELSE 'POST' END AS season_type,
+                   sum(w.passing_bad_throws) AS bad_throws, sum(s.attempts) AS bad_tries
+            FROM (SELECT *, sum(passing_bad_throws) OVER (PARTITION BY game_id) AS charted FROM pfr_pass_week) w
+            JOIN players i ON i.pfr_id = w.pfr_player_id
+            JOIN player_stats_week s ON s.player_id = i.gsis_id AND s.season = w.season AND s.week = w.week
+            WHERE w.charted > 0 GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT i.gsis_id AS player_id, canon_team(w.team) AS team, w.season,
+                   CASE WHEN w.game_type = 'REG' THEN 'REG' ELSE 'POST' END AS season_type,
+                   sum(w.rushing_yards_after_contact) FILTER (WHERE w.charted > 0) AS contact_yards,
+                   sum(w.carries) FILTER (WHERE w.charted > 0) AS contact_carries,
+                   sum(w.rushing_broken_tackles) AS broken
+            FROM (SELECT *, sum(rushing_yards_after_contact) OVER (PARTITION BY game_id) AS charted FROM pfr_rush_week) w JOIN players i ON i.pfr_id = w.pfr_player_id GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT i.gsis_id AS player_id, canon_team(w.team) AS team, w.season,
+                   CASE WHEN w.game_type = 'REG' THEN 'REG' ELSE 'POST' END AS season_type,
+                   sum(w.receiving_broken_tackles) AS broken
+            FROM pfr_rec_week w JOIN players i ON i.pfr_id = w.pfr_player_id GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT i.gsis_id AS player_id, canon_team(w.team) AS team, w.season,
+                   CASE WHEN w.game_type = 'REG' THEN 'REG' ELSE 'POST' END AS season_type,
+                   sum(w.def_pressures) AS pressures, sum(w.def_missed_tackles) FILTER (WHERE w.charted > 0) AS missed,
+                   sum(w.def_missed_tackles + w.def_tackles_combined) FILTER (WHERE w.charted > 0) AS tackle_tries
+            FROM (SELECT *, sum(def_missed_tackles) OVER (PARTITION BY game_id) AS charted FROM pfr_def_week) w JOIN players i ON i.pfr_id = w.pfr_player_id GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT player_gsis_id AS player_id, canon_team(team_abbr) AS team, season, season_type,
+                   avg_time_to_throw * attempts AS throw_time, attempts AS throw_timed
+            FROM ngs_passing WHERE week = 0
+            UNION ALL BY NAME
+            SELECT player_gsis_id AS player_id, canon_team(team_abbr) AS team, season, season_type,
+                   avg_separation * targets AS open_yards, targets AS open_targets
+            FROM ngs_receiving WHERE week = 0
+            UNION ALL BY NAME
+            SELECT player_gsis_id AS player_id, canon_team(team_abbr) AS team, season, season_type,
+                   rush_yards_over_expected_per_att * rush_attempts AS extra_yards,
+                   CASE WHEN rush_yards_over_expected_per_att IS NOT NULL THEN rush_attempts END AS extra_carries
+            FROM ngs_rushing WHERE week = 0
+            UNION ALL BY NAME
+            SELECT coalesce(p.passer_player_id, p.rusher_player_id) AS player_id, p.team, p.season, p.season_type,
+                   count(*) AS charted_db, count(*) FILTER (WHERE f.is_play_action) AS play_action,
+                   count(*) FILTER (WHERE f.n_blitzers > 0) AS blitzed,
+                   sum(p.qb_epa) FILTER (WHERE f.n_blitzers > 0) AS blitz_epa
+            FROM ftn_charting f JOIN plays p ON p.game_id = f.nflverse_game_id AND p.play_id = f.nflverse_play_id
+            WHERE p.qb_dropback = 1 GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT NULL AS player_id, canon_team(p.defteam) AS team, p.season, p.season_type,
+                   count(*) AS faced_db, count(*) FILTER (WHERE f.n_blitzers > 0) AS blitzes
+            FROM ftn_charting f JOIN plays p ON p.game_id = f.nflverse_game_id AND p.play_id = f.nflverse_play_id
+            WHERE p.qb_dropback = 1 GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT NULL AS player_id, p.team, p.season, p.season_type,
+                   count(*) AS charted_plays, count(*) FILTER (WHERE f.is_motion) AS motion
+            FROM ftn_charting f JOIN plays p ON p.game_id = f.nflverse_game_id AND p.play_id = f.nflverse_play_id
+            WHERE p.qb_dropback = 1 OR (p.rush_attempt = 1 AND p.qb_kneel = 0) GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT p.receiver_player_id AS player_id, p.team, p.season, p.season_type,
+                   count(*) AS contested, count(*) FILTER (WHERE p.complete_pass = 1) AS contested_caught
+            FROM ftn_charting f JOIN plays p ON p.game_id = f.nflverse_game_id AND p.play_id = f.nflverse_play_id
+            WHERE p.pass_attempt = 1 AND p.sack = 0 AND f.is_contested_ball AND p.season >= 2023 GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT coalesce(p.passer_player_id, p.rusher_player_id) AS player_id, p.team, p.season, p.season_type,
+                   count(*) FILTER (WHERE o.defense_man_zone_type = 'MAN_COVERAGE') AS man_db,
+                   sum(p.qb_epa) FILTER (WHERE o.defense_man_zone_type = 'MAN_COVERAGE') AS man_epa,
+                   count(*) FILTER (WHERE o.defense_man_zone_type = 'ZONE_COVERAGE') AS zone_db,
+                   sum(p.qb_epa) FILTER (WHERE o.defense_man_zone_type = 'ZONE_COVERAGE') AS zone_epa
+            FROM participation o JOIN plays p ON p.game_id = o.nflverse_game_id AND p.play_id = o.play_id
+            WHERE p.qb_dropback = 1 AND p.season >= 2018 GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT i.gsis_id AS player_id, canon_team(w.team) AS team, w.season, CASE WHEN w.game_type = 'REG' THEN 'REG' ELSE 'POST' END AS season_type,
+                   sum(w.times_pressured) AS pressured, sum(d.n) AS pressure_db
+            FROM pfr_pass_week w JOIN players i ON i.pfr_id = w.pfr_player_id JOIN charted USING (game_id)
+            JOIN (SELECT game_id, coalesce(passer_player_id, rusher_player_id) AS id, count(*) AS n
+                  FROM plays WHERE qb_dropback = 1 GROUP BY ALL) d ON d.game_id = w.game_id AND d.id = i.gsis_id
+            GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT i.gsis_id AS player_id, canon_team(w.team) AS team, w.season, CASE WHEN w.game_type = 'REG' THEN 'REG' ELSE 'POST' END AS season_type,
+                   sum(w.receiving_drop) AS drops, sum(s.targets) AS drop_tries
+            FROM pfr_rec_week w JOIN players i ON i.pfr_id = w.pfr_player_id JOIN charted USING (game_id)
+            JOIN player_stats_week s ON s.player_id = i.gsis_id AND s.season = w.season AND s.week = w.week
+            GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT NULL AS player_id, team, season, season_type, count(*) AS drives, sum(points) AS drive_points,
+                   count(*) FILTER (WHERE result = 'Punt' AND snaps <= 3 AND moved = 0) AS three_outs
+            FROM drives GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT NULL AS player_id, against AS team, season, season_type, count(*) AS drives_faced, sum(points) AS drive_points_against
+            FROM drives GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT player_id, canon_team(team) AS team, season, season_type,
+                   sum(team_targets) AS team_targets, sum(team_air) AS team_air
+            FROM (SELECT player_id, team, season, season_type,
+                         sum(targets) OVER g AS team_targets, sum(receiving_air_yards) OVER g AS team_air
+                  FROM player_stats_week WINDOW g AS (PARTITION BY season, season_type, week, team))
+            GROUP BY ALL
+        )
+        SELECT player_id, team, season, season_type,
+               sum(deep) AS deep, sum(cpoe_sum) AS cpoe_sum, sum(cpoe_throws) AS cpoe_throws,
+               sum(dropbacks) AS dropbacks, sum(dropback_epa) AS dropback_epa,
+               sum(rushes) AS rushes, sum(rush_successes) AS rush_successes, sum(inside_5) AS inside_5,
+               sum(red_zone) AS red_zone, sum(routes) AS routes, sum(route_targets) AS route_targets,
+               sum(route_yards) AS route_yards, sum(snaps) AS snaps, sum(team_snaps) AS team_snaps,
+               sum(team_targets) AS team_targets, sum(team_air) AS team_air,
+               sum(yac_extra) AS yac_extra, sum(yac_catches) AS yac_catches, sum(worthy) AS worthy,
+               sum(throws) AS throws, sum(bad_throws) AS bad_throws, sum(bad_tries) AS bad_tries, sum(contact_yards) AS contact_yards,
+               sum(contact_carries) AS contact_carries, sum(broken) AS broken, sum(pressures) AS pressures,
+               sum(missed) AS missed, sum(tackle_tries) AS tackle_tries, sum(throw_time) AS throw_time,
+               sum(throw_timed) AS throw_timed, sum(open_yards) AS open_yards, sum(open_targets) AS open_targets,
+               sum(extra_yards) AS extra_yards, sum(extra_carries) AS extra_carries,
+               sum(charted_db) AS charted_db, sum(play_action) AS play_action, sum(blitzed) AS blitzed,
+               sum(blitz_epa) AS blitz_epa, sum(faced_db) AS faced_db, sum(blitzes) AS blitzes,
+               sum(charted_plays) AS charted_plays, sum(motion) AS motion, sum(contested) AS contested,
+               sum(contested_caught) AS contested_caught, sum(man_db) AS man_db, sum(man_epa) AS man_epa,
+               sum(zone_db) AS zone_db, sum(zone_epa) AS zone_epa, sum(pressured) AS pressured,
+               sum(pressure_db) AS pressure_db, sum(drops) AS drops, sum(drop_tries) AS drop_tries,
+               sum(drives) AS drives, sum(drive_points) AS drive_points, sum(three_outs) AS three_outs,
+               sum(drives_faced) AS drives_faced, sum(drive_points_against) AS drive_points_against, sum(man_routes) AS man_routes,
+               sum(man_yards) AS man_yards, sum(zone_routes) AS zone_routes, sum(zone_yards) AS zone_yards
+        FROM parts WHERE team IS NOT NULL GROUP BY ALL""")
+
+
+# Counted plays that read the same for a player and for a team.
+_COUNTED = """sum(deep)::BIGINT AS passing_deep_attempts,
+                   sum(cpoe_sum) / nullif(sum(cpoe_throws), 0) AS passing_cpoe,
+                   sum(dropbacks)::BIGINT AS dropbacks,
+                   sum(dropback_epa) / nullif(sum(dropbacks), 0) AS epa_per_dropback,
+                   sum(rush_successes) / nullif(sum(rushes), 0) AS rushing_success_rate,
+                   sum(inside_5)::BIGINT AS carries_inside_5,
+                   sum(red_zone)::BIGINT AS red_zone_targets,
+                   sum(worthy) / nullif(sum(throws), 0) AS turnover_worthy_rate,
+                   sum(bad_throws) / nullif(sum(bad_tries), 0) AS bad_throw_rate,
+                   sum(yac_extra) / nullif(sum(yac_catches), 0) AS yac_over_expected,
+                   sum(contact_yards) / nullif(sum(contact_carries), 0) AS yards_after_contact_per_carry,
+                   sum(broken)::BIGINT AS broken_tackles,
+                   sum(pressures)::BIGINT AS pressures,
+                   sum(tackle_tries)::BIGINT AS tackle_tries,
+                   sum(missed) / nullif(sum(tackle_tries), 0) AS missed_tackle_rate,
+                   sum(play_action) / nullif(sum(charted_db), 0) AS play_action_rate,
+                   sum(blitzed) / nullif(sum(charted_db), 0) AS blitz_rate_faced,
+                   sum(blitzed)::BIGINT AS dropbacks_vs_blitz,
+                   sum(blitz_epa) / nullif(sum(blitzed), 0) AS epa_vs_blitz,
+                   sum(pressured) / nullif(sum(pressure_db), 0) AS pressure_rate_faced,
+                   nullif(sum(man_db), 0)::BIGINT AS dropbacks_vs_man,
+                   sum(man_epa) / nullif(sum(man_db), 0) AS epa_vs_man,
+                   nullif(sum(zone_db), 0)::BIGINT AS dropbacks_vs_zone,
+                   sum(zone_epa) / nullif(sum(zone_db), 0) AS epa_vs_zone,
+                   sum(drops)::BIGINT AS drops,
+                   sum(drops) / nullif(sum(drop_tries), 0) AS drop_rate,
+                   sum(contested)::BIGINT AS contested_targets,
+                   sum(contested_caught) / nullif(sum(contested), 0) AS contested_catch_rate"""
+
+# Stats of a whole offense or defense.
+_TEAM_COUNTED = """sum(drives)::BIGINT AS drives,
+                   sum(drive_points) / nullif(sum(drives), 0) AS points_per_drive,
+                   sum(drive_points_against) / nullif(sum(drives_faced), 0) AS points_allowed_per_drive,
+                   sum(three_outs) / nullif(sum(drives), 0) AS three_and_out_rate,
+                   sum(blitzes) / nullif(sum(faced_db), 0) AS blitz_rate,
+                   sum(motion) / nullif(sum(charted_plays), 0) AS motion_rate"""
+
+
 def create_player_season_stats(con: duckdb.DuckDBPyConnection) -> None:
-    """Season totals per player. Weekly rows summed; rate stats averaged."""
+    """Season totals per player. Weekly rows summed; rates are worked out from the totals."""
     measures = _numeric_measures(con, "player_stats_week", _STAT_ID_COLS | {"week"})
     con.execute("DROP VIEW IF EXISTS player_season_stats")
     con.execute(
         f"""
         CREATE VIEW player_season_stats AS
+        SELECT s.*, d.* EXCLUDE (player_id, season, season_type, team_targets, team_air),
+               s.passing_yards / nullif(s.passing_air_yards, 0) AS pacr,
+               s.receiving_yards / nullif(s.receiving_air_yards, 0) AS racr,
+               s.targets / nullif(d.team_targets, 0) AS target_share,
+               s.receiving_air_yards / nullif(d.team_air, 0) AS air_yards_share,
+               1.5 * s.targets / nullif(d.team_targets, 0)
+                 + 0.7 * s.receiving_air_yards / nullif(d.team_air, 0) AS wopr
+        FROM (
         SELECT player_id,
                any_value(player_display_name) AS player_display_name,
                any_value(position)            AS position,
@@ -134,7 +395,23 @@ def create_player_season_stats(con: duckdb.DuckDBPyConnection) -> None:
                list_distinct(list(team))      AS teams,
                {_rollup_exprs(measures)}
         FROM player_stats_week
-        GROUP BY player_id, season, season_type
+        GROUP BY player_id, season, season_type) s
+        LEFT JOIN (SELECT player_id, season, season_type, {_COUNTED},
+                          sum(throw_time) / nullif(sum(throw_timed), 0) AS time_to_throw,
+                          sum(open_yards) / nullif(sum(open_targets), 0) AS separation,
+                          sum(extra_yards) / nullif(sum(extra_carries), 0) AS rushing_yards_over_expected_per_carry,
+                          sum(routes)::BIGINT AS routes,
+                          nullif(sum(man_routes), 0)::BIGINT AS routes_vs_man,
+                          coalesce(sum(man_yards), 0) / nullif(sum(man_routes), 0) AS yards_per_route_vs_man,
+                          nullif(sum(zone_routes), 0)::BIGINT AS routes_vs_zone,
+                          coalesce(sum(zone_yards), 0) / nullif(sum(zone_routes), 0) AS yards_per_route_vs_zone,
+                          sum(route_yards) / nullif(sum(routes), 0) AS yards_per_route_run,
+                          sum(route_targets) / nullif(sum(routes), 0) AS targets_per_route_run,
+                          sum(snaps)::BIGINT AS offense_snaps,
+                          sum(snaps) / nullif(sum(team_snaps), 0) AS snap_share,
+                          sum(team_targets) AS team_targets, sum(team_air) AS team_air
+                   FROM season_counts WHERE player_id IS NOT NULL
+                   GROUP BY player_id, season, season_type) d USING (player_id, season, season_type)
         """
     )
 
@@ -166,8 +443,13 @@ def create_team_season_stats(con: duckdb.DuckDBPyConnection) -> None:
         SELECT s.team, s.season, s.season_type,
                count(DISTINCT s.week) AS games,
                r.wins, r.losses, r.ties, r.points_for, r.points_against,
+               any_value(COLUMNS(d.* EXCLUDE (team, season, season_type))),
                {_rollup_exprs(measures)}
         FROM team_stats_week s
+        LEFT JOIN (SELECT team, season, season_type, {_COUNTED},
+                   {_TEAM_COUNTED}
+                   FROM season_counts GROUP BY team, season, season_type) d
+               ON d.team = canon_team(s.team) AND d.season = s.season AND d.season_type = s.season_type
         LEFT JOIN record r
                ON r.team = canon_team(s.team) AND r.season = s.season
               AND r.is_regular_season = (s.season_type = 'REG')
@@ -392,12 +674,13 @@ def create_fantasy_finishes(con: duckdb.DuckDBPyConnection) -> None:
 
 BUILDERS = (
     create_game_results,
+    create_player_season_position,
+    create_season_counts,
     create_player_season_stats,
     create_team_season_stats,
     create_player_game_log,
     create_pbp_lite,
     create_contract_years,
-    create_player_season_position,
     create_fantasy_weekly,
     create_fantasy_finishes,
 )

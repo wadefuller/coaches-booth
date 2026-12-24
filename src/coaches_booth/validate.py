@@ -24,6 +24,8 @@ from dataclasses import dataclass
 
 import duckdb
 
+from . import coverage
+
 log = logging.getLogger(__name__)
 
 
@@ -220,6 +222,14 @@ def check_current_games(con, table: str, season: int) -> Check:
                  else f"all {due} finished games present", blocking=False)
 
 
+def check_columns_reviewed(con) -> Check:
+    """nflverse adds columns without notice; this is how anyone finds out."""
+    new = [f"{t}.{c}" for t, c, kind, _ in coverage.sort_columns(coverage.columns(con)) if kind == "new"]
+    return Check("columns_reviewed", not new,
+                 f"{len(new)} new, add to schema/coverage.yaml: {', '.join(new[:12])}" if new
+                 else "every source column is accounted for", blocking=False)
+
+
 def run_all(con: duckdb.DuckDBPyConnection, last_season: int) -> list[Check]:
     # `last_season` is the calendar's idea of the season. Early in September no
     # game has been played, so data checks use the newest season with results.
@@ -263,5 +273,6 @@ def run_all(con: duckdb.DuckDBPyConnection, last_season: int) -> list[Check]:
         check_grain(con, "fantasy_weekly", ["player_id", "season", "week", "season_type"]),
         check_grain(con, "fantasy_finishes", ["player_id", "season"]),
         check_not_empty(con),
+        check_columns_reviewed(con),
     ]
     return checks

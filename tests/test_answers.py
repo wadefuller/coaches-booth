@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from coaches_booth import answers, config, metrics, tools
+from coaches_booth import answers, config, metrics, tools, web
 
 pytestmark = pytest.mark.skipif(not config.DB_PATH.exists(), reason="no warehouse")
 
@@ -136,3 +136,12 @@ def test_bad_requests_explain_themselves(wh, call):
     with pytest.raises(answers.BadRequest) as e:
         call(wh)
     assert not re.search(r"Error|Traceback", str(e.value))
+
+
+def test_a_2x2_of_team_results_works_in_plain_words(wh):
+    for x, y in (("points scored", "points allowed"), ("points_for", "points_against")):
+        got = web.parse_result(answers.compare(wh, x, y, season=2024))
+        assert got["grid"]["who"] == "teams" and len(got["rows"]) == 32
+        assert [got["grid"][k]["name"] for k in "xy"] == ["points scored", "points allowed"]
+    with pytest.raises(answers.BadRequest, match="kept for teams"):
+        answers.compare(wh, "wins", "sacks", by="player")

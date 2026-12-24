@@ -31,7 +31,7 @@ def test_over_stdio():
 
     init, listed, calls = asyncio.run(asyncio.wait_for(go(), 60))
     assert {t.name for t in listed} == {
-        "leaders", "fantasy_finish", "streak", "list_tables", "describe_table",
+        "leaders", "compare", "fantasy_finish", "streak", "list_tables", "describe_table",
         "resolve_player", "run_sql", "sql_guide"}
     # Claude Code truncates server instructions and tool descriptions at 2 KB.
     assert len(init.instructions) < 2000
@@ -62,7 +62,7 @@ def test_each_call_sees_a_swapped_warehouse(tmp_path, monkeypatch):
 
 def test_agent_loop_offers_the_same_tools():
     wh = tools.open_warehouse()
-    assert len(agent._build_tools(wh)) == 7
+    assert len(agent._build_tools(wh)) == 8
 
 
 def test_claude_is_told_how_answers_should_sound():

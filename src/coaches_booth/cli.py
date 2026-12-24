@@ -20,7 +20,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import config, docs, exemplars, ingest, metrics, names, validate, warehouse
+from . import config, coverage, docs, exemplars, ingest, metrics, names, validate, warehouse
 
 
 def _log(verbose: bool) -> None:
@@ -69,6 +69,12 @@ def cmd_validate(args) -> int:
     n_blocking = sum(1 for c in checks if not c.passed and c.blocking)
     print(f"\n{len(checks) - n_failed}/{len(checks)} passed")
     return 1 if n_blocking else 0
+
+
+def cmd_coverage(args) -> int:
+    with ingest.connect(read_only=True) as con:
+        print(coverage.render(coverage.sort_columns(coverage.columns(con))))
+    return 0
 
 
 def cmd_docs(args) -> int:
@@ -220,6 +226,9 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("validate", help="run integrity checks")
     p.set_defaults(func=cmd_validate)
+
+    p = sub.add_parser("coverage", help="show what became of every column in the data")
+    p.set_defaults(func=cmd_coverage)
 
     p = sub.add_parser("docs", help="regenerate schema docs")
     p.set_defaults(func=cmd_docs)

@@ -18,6 +18,7 @@ Everything here exists to make that generated SQL likely to be correct.
 | --- | --- |
 | `leaders` | who leads in X, best seasons, team leaders |
 | `fantasy_finish` | who was the RB18, where a player finished |
+| `compare` | two stats for every qualifying player or team, for a 2x2 |
 | `streak` | latest or longest run of games at or above a number |
 | `run_sql`, `sql_guide`, `describe_table`, `list_tables`, `resolve_player` | everything else |
 
@@ -60,9 +61,41 @@ It is rendered into the prompt and executed on every build. `fantasy_weekly`
 and `fantasy_finishes` hold the fantasy definitions, using each season's roster
 position because the stats feed stamps one position on a whole career.
 
+Some stats the weekly feed doesn't have are counted from play-by-play, snap counts
+and who was on the field, into `season_counts`: target and snap share, yards and
+targets per route run, red zone targets, carries inside the 5, rushing success rate,
+completion rate over expected and EPA per dropback. A route is any pass play a
+receiver or tight end was on the field for, because nobody publishes who ran one;
+that data starts in 2016 and each season arrives after it ends (`after_season`).
+Time to throw, separation and rushing yards over expected come from Next Gen Stats;
+bad throws, yards after contact, broken and missed tackles and pressures from Pro
+Football Reference; turnover-worthy throws from FTN. Pro Football Reference never
+charted a few holiday games a year, and the feed stores them as zeros, so rates skip
+any game where nobody has one. Metrics marked `low` are best at the bottom.
+Play action, blitzes, motion and contested catches come from FTN; drops and pressure
+faced from Pro Football Reference; man and zone splits from the participation feed.
+Points per drive, three-and-outs, blitz rate and motion rate belong to teams, and
+`leaders` ranks teams with `by="team"`.
+
 It also lists `gaps`: seasons where a column exists but was never really collected,
 such as targets in 2003-2008 or air yards before 2009 (2006 for passers). Both
 versions say so instead of naming a leader from a few stray values.
+
+## Charts
+
+Nothing asks Claude to draw. `chartable()` in `web.html` looks at the answer's
+first table: if its first column is Season or Week, with one row each for one
+player or team, the page charts those same cells above the table. Missing years
+leave a break in the line, and a season in progress is dotted. Streaks also carry
+every game of that season (`GAMES` in `answers.py`), so the page can show the run
+inside it. `tests/test_charts.py` covers which tables qualify.
+
+A 2x2 comes from `compare` (`compare()` in both `answers.py` and `engine.js`):
+two stats for everyone who qualifies, split at the group's median. The stats pick
+the group: receiving means receivers and tight ends, passing means quarterbacks,
+and a passing stat with a rushing one means teams. Defenders stop at the top 100.
+Deep throws travel 20+ yards past the line of scrimmage, counted from play-by-play
+into `passing_deep_attempts`; long runs gain 10+ (`rushing_10`).
 
 ```bash
 export ANTHROPIC_API_KEY=...                       # required for `ask` only
@@ -73,6 +106,7 @@ uv run coaches-booth -v ask "..."                    # trace tool calls to stder
 ```bash
 uv run coaches-booth validate                        # integrity and freshness checks
 uv run coaches-booth verify-exemplars                # execute all exemplars and metrics
+uv run coaches-booth coverage                        # what became of every column in the data
 uv run coaches-booth prompt --out prompt.txt         # assemble the system prompt
 uv run coaches-booth resolve "josh allen"            # name -> candidates
 uv run coaches-booth sql "SELECT ... FROM ..."       # read-only query
@@ -115,6 +149,7 @@ src/coaches_booth/
   toolset.py    tool names, schemas and descriptions, defined once
   mcp_server.py stdio server for Claude Code and Claude Desktop
   metrics.py    loads, verifies and renders schema/metrics.yaml
+  coverage.py   sorts every source column: used, askable, an idea, or left out
   validate.py   grain / referential / cross-source checks
   docs.py       generates data/reference/tables/*.md from the live warehouse
   exemplars.py  loads and executes the prompt exemplars
@@ -128,6 +163,7 @@ src/coaches_booth/
   schema/
     CONVENTIONS.md   hand-written traps -- the core of the prompt
     metrics.yaml     what each term means, and the defaults
+    coverage.yaml    what became of every source column
     exemplars.yaml   32 verified question -> SQL pairs
   cli.py
 docs/

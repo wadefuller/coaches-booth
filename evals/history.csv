@@ -8,3 +8,9 @@ run,model,stats_through,answer_ok,answer_n,data_ok,data_n,note
 20261223-181847,claude-opus-5-5,2026-12-21,57,59,51,52,59 after scorer fix (possessives and kicker wording)
 20261223-181932,claude-opus-5-5,2026-12-21,57,59,51,52,59 after scorer fix (possessives and kicker wording)
 20261223-211037,claude-opus-5-5,2026-12-21,64,64,53,55,
+20261224-095357,claude-opus-5-5,2026-12-21,65,66,55,57,
+20261224-104502,claude-opus-5-5,2026-12-21,68,68,58,59,
+20261224-115131,claude-opus-5-5,2026-12-21,74,75,64,66,
+20261224-121517,claude-opus-5-5,2026-12-21,80,82,69,72,
+20261224-121734,claude-opus-5-5,2026-12-21,82,82,72,72,
+20261224-123259,claude-opus-5-5,2026-12-21,89,90,78,79,

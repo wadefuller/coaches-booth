@@ -28,7 +28,7 @@ from pathlib import Path
 
 import yaml
 
-from coaches_booth import config, tools
+from coaches_booth import config, tools, web
 
 HERE = Path(__file__).parent
 BIN = config.PROJECT_ROOT / ".venv/bin/coaches-booth-mcp"
@@ -92,7 +92,8 @@ def expected(item: dict, wh: tools.Warehouse) -> list:
 def ask(question: str, model: str | None) -> dict:
     """One fresh session with only the NFL tools, away from this repo's CLAUDE.md."""
     cmd = ["claude", "-p", question, "--mcp-config", json.dumps(MCP), "--strict-mcp-config",
-           "--tools", "", "--allowedTools", "mcp__nfl-stats", "--output-format", "stream-json",
+           "--tools", "", "--allowedTools", "mcp__nfl-stats",
+           "--append-system-prompt", web.PAGE_NOTE, "--output-format", "stream-json",
            "--verbose", "--no-session-persistence"]
     if model:
         cmd += ["--model", model]

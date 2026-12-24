@@ -11,7 +11,7 @@ import subprocess
 
 import pytest
 
-from coaches_booth import answers, config, site, tools, web
+from coaches_booth import answers, config, metrics, site, tools, web
 
 pytestmark = pytest.mark.skipif(
     not config.DB_PATH.exists() or not shutil.which("node"), reason="needs the warehouse and node")
@@ -79,11 +79,36 @@ METRICS = {
     "punt return yards": "punt_return_yards", "kick return yards": "kickoff_return_yards", "passing EPA": "passing_epa",
     "completions": "completions", "pass attempts": "attempts", "rushing yards": "rushing_yards",
     "receiving touchdowns": "receiving_tds", "air yards": "receiving_air_yards", "passing air yards": "passing_air_yards",
+    "play-action rate": "play_action_rate", "EPA vs the blitz": "epa_vs_blitz", "blitz rate faced": "blitz_rate_faced",
+    "pressure rate": "pressure_rate_faced", "EPA against man coverage": "epa_vs_man", "EPA against zone": "epa_vs_zone",
+    "yards per route run against man": "yards_per_route_vs_man", "yards per route run vs zone coverage": "yards_per_route_vs_zone",
+    "drops": "drops", "drop rate": "drop_rate", "contested catch rate": "contested_catch_rate",
+    "sack rate": "sack_rate", "bad throw rate": "bad_throw_rate", "turnover-worthy throw rate": "turnover_worthy_rate",
+    "time to throw": "time_to_throw", "separation": "separation", "yards after catch over expected": "yac_over_expected",
+    "rushing yards over expected": "rushing_yards_over_expected_per_carry", "yards after contact": "yards_after_contact_per_carry",
+    "broken tackles": "broken_tackles", "missed tackle rate": "missed_tackle_rate", "pressures": "pressures",
+    "target share": "target_share", "snap share": "snap_share", "yards per route run": "yards_per_route_run",
+    "targets per route run": "targets_per_route_run", "red zone targets": "red_zone_targets",
+    "carries inside the 5": "carries_inside_5", "rushing success rate": "rushing_success_rate", "CPOE": "passing_cpoe",
+    "EPA per dropback": "epa_per_dropback", "turnovers": "turnovers", "takeaways": "takeaways",
+    "deep throw rate": "deep_throw_rate", "deep throws": "deep_throws", "long run rate": "long_run_rate", "long runs": "long_runs",
     "air yards per target": "average_depth_of_target", "air yards per attempt": "average_pass_depth",
 }
+RATES = {m.id for m in metrics.load()[1] if m.volume}
 SCOPES = [("this year", {}), ("in 1999", {"season": 1999}), ("in 2007", {"season": 2007}), ("in 2013", {"season": 2013}),
           ("in a season", {"all_seasons": True}), ("in the 2019 playoffs", {"season": 2019, "season_type": "POST"})]
 FILTERS = [
+    ("Best quarterback against the blitz in 2024", dict(metric="epa_vs_blitz", season=2024, position="QB")),
+    ("Best wide receiver against man coverage in 2024", dict(metric="yards_per_route_vs_man", season=2024, position="WR")),
+    ("Which quarterback was blitzed the most in 2023?", dict(metric="blitz_rate_faced", season=2023, position="QB")),
+    ("Best drop rate among tight ends in 2023", dict(metric="drop_rate", season=2023, position="TE", order="lowest")),
+    ("Which quarterback had the best sack rate in 2024?", dict(metric="sack_rate", season=2024, position="QB", order="lowest")),
+    ("Who had the worst sack rate in 2024?", dict(metric="sack_rate", season=2024)),
+    ("Lowest missed tackle rate among linebackers in 2023", dict(metric="missed_tackle_rate", season=2023, position="LB", order="lowest")),
+    ("Who had the worst completion percentage in 2024?", dict(metric="completion_percentage", season=2024, order="lowest")),
+    ("Who had the worst CPOE in 2024?", dict(metric="passing_cpoe", season=2024, order="lowest")),
+    ("Who had the best turnover-worthy throw rate in 2025?", dict(metric="turnover_worthy_rate", season=2025, order="lowest")),
+    ("Quickest time to throw in 2024", dict(metric="time_to_throw", season=2024, order="lowest")),
     ("Which running back had the most receptions in 2020?", dict(metric="receptions", season=2020, position="RB")),
     ("Who led the Eagles in rushing in 2024?", dict(metric="rushing_yards", season=2024, team="PHI")),
     ("Most sacks by a linebacker in 2015", dict(metric="sacks", season=2015, position="LB")),
@@ -110,7 +135,7 @@ def test_leaders_agree(ask, wh):
                 wrong.append((question, "should have declined"))
             continue
         want = [(r["rank"], r["player"], r["season"], list(r.values())[-1]) for r in found
-                if (list(r.values())[-1] or 0) > 0]
+                if kw["metric"] in RATES or (list(r.values())[-1] or 0) > 0]
         have = [(r["rank"], r["player"], r["season"], r["value"]) for r in (got["answer"] or {"rows": []})["rows"]]
         # Names can be spelled two ways across seasons, so compare what must not differ.
         if [(r, s) for r, _, s, _ in sorted(want)] != [(r, s) for r, _, s, _ in sorted(have)] or any(
@@ -253,3 +278,174 @@ def test_seasons_a_stat_was_not_collected(ask):
     assert "A dash means" in line["answer"]["text"]
     moss = next(r for r in line["answer"]["rows"] if r["season"] == 2007)
     assert moss["targets"] is None and moss["receiving_air_yards"] is None and moss["receiving_yards"] == 1493
+
+
+def test_streak_charts_hold_the_real_games(ask, wh):
+    """Both versions send the page the whole season, and it matches the game logs."""
+    for question, kw, col in (
+        ("When did someone last score 18 fantasy points in 4 straight games?", dict(threshold=18), "points_half"),
+        ("Longest streak of 100 yard rushing games", dict(threshold=100, stat="rushing_yards", find="longest"), "rushing_yards"),
+        ("longest streak of games with a receiving touchdown", dict(threshold=1, stat="receiving_tds", find="longest"), "receiving_tds")):
+        live = next(e for e in ask(question)[0]["events"] if e["type"] == "data")["games"]
+        full = web.parse_result(answers.streak(wh, **kw))["games"]
+        for k in ("player", "season", "first", "last", "target"):
+            assert live[k] == full[k], (question, k)
+        logs = {}
+        for pid, *game in wh.con.execute(f"""SELECT player_id, week, coalesce({col}, 0) FROM {'fantasy_weekly' if col == 'points_half' else 'player_stats_week'}
+            WHERE player_display_name = ? AND season = ? AND season_type = 'REG' ORDER BY week""", [live["player"], live["season"]]).fetchall():
+            logs.setdefault(pid, []).append(game)
+        want = max(logs.values(), key=lambda log: sum(v for _, v in log))  # two players can share a name
+        for got in (live, full):
+            assert [w for w, _ in got["weeks"]] == [w for w, _ in want]
+            assert [v for _, v in got["weeks"]] == pytest.approx([float(v) for _, v in want], abs=0.06)
+            assert min(v for w, v in got["weeks"] if got["first"] <= w <= got["last"]) >= got["target"]
+
+
+def test_game_by_game(ask, wh):
+    chase, points, qb, again, whose, other, playoffs = ask(
+        "Ja'Marr Chase game by game in 2024", "Derrick Henry fantasy points by week in 2024", "Chart Josh Allen's passing yards by week in 2023",
+        ["Ja'Marr Chase game by game in 2024", "and in 2023?"], "Most passing yards by week", "Sacks by week for Josh Allen", "Josh Allen playoffs by week")
+    for got, name, season, col in ((chase, "Ja'Marr Chase", 2024, "receiving_yards"), (qb, "Josh Allen", 2023, "passing_yards"),
+                                   (again, "Ja'Marr Chase", 2023, "receiving_yards")):
+        want = wh.con.execute(f"SELECT week, {col} FROM player_stats_week WHERE player_display_name = ? AND season = ? "
+                              "AND season_type = 'REG' AND position IN ('QB', 'WR') ORDER BY week", [name, season]).fetchall()
+        assert [(r["week"], r[col]) for r in got["answer"]["rows"]] == want
+    total = wh.con.execute("SELECT sum(points_half) FROM fantasy_weekly WHERE player_display_name = 'Derrick Henry' "
+                           "AND season = 2024 AND season_type = 'REG'").fetchone()[0]
+    assert points["answer"]["total"] == pytest.approx(float(total))
+    assert list(points["answer"]["rows"][0]) == ["week", "points"]
+    for got in (whose, other, playoffs):
+        assert got["answer"] is None and got["events"][-1]["text"]
+
+
+@pytest.mark.parametrize("question, kw", [
+    ("2x2 of air yards and fantasy points", dict(x="air yards", y="fantasy points")),
+    ("Chart completion percentage and air yards", dict(x="completion_percentage", y="average_pass_depth")),
+    ("deep throw rate and long run rate", dict(x="deep_throw_rate", y="long_run_rate")),
+    ("2×2 of deep throw rate vs long run rate for quarterbacks in 2024", dict(x="deep_throw_rate", y="long_run_rate", position="QB", season=2024)),
+    ("targets and fantasy points per game for tight ends in 2023", dict(x="targets", y="fantasy_ppg", position="TE", season=2023)),
+    ("receiving yards and fantasy points in 2007", dict(x="receiving_yards", y="fantasy_points", season=2007)),
+    ("rushing yards vs receiving yards in 2019", dict(x="rushing_yards", y="receiving_yards", season=2019)),
+    ("target share and yards per route run in 2025", dict(x="target_share", y="yards_per_route_run", season=2025)),
+    ("snap share vs fantasy points for running backs in 2023", dict(x="snap_share", y="fantasy_points", season=2023, position="RB")),
+    ("CPOE and EPA per dropback in 2024", dict(x="passing_cpoe", y="epa_per_dropback", season=2024)),
+    ("rushing success rate and EPA per dropback in 2024", dict(x="rushing_success_rate", y="epa_per_dropback", season=2024)),
+    ("turnovers and takeaways by team in 2022", dict(x="turnovers", y="takeaways", by="team", season=2022)),
+    ("time to throw and sack rate in 2024", dict(x="time_to_throw", y="sack_rate", season=2024)),
+    ("separation vs yards after catch over expected in 2023", dict(x="separation", y="yac_over_expected", season=2023)),
+    ("yards after contact and broken tackles in 2025", dict(x="yards_after_contact_per_carry", y="broken_tackles", season=2025)),
+    ("pressures and missed tackle rate in 2024", dict(x="pressures", y="missed_tackle_rate", season=2024)),
+    ("bad throw rate and turnover worthy throw rate by team in 2024", dict(x="bad_throw_rate", y="turnover_worthy_rate", by="team", season=2024)),
+    ("play action rate vs EPA against the blitz in 2024", dict(x="play_action_rate", y="epa_vs_blitz", season=2024)),
+    ("EPA vs man and EPA vs zone in 2023", dict(x="epa_vs_man", y="epa_vs_zone", season=2023)),
+    ("drop rate and contested catch rate in 2025", dict(x="drop_rate", y="contested_catch_rate", season=2025)),
+    ("yards per route run vs man and separation in 2024", dict(x="yards_per_route_vs_man", y="separation", season=2024)),
+    ("points per drive and points allowed per drive in 2010", dict(x="points_per_drive", y="points_allowed_per_drive", season=2010)),
+    ("blitz rate and sacks in 2024", dict(x="blitz_rate", y="sacks", season=2024)),
+    ("sacks and tackles in 2021", dict(x="sacks", y="tackles", season=2021)),
+    ("passing yards and rushing yards by team in 2020", dict(x="passing_yards", y="rushing_yards", by="team", season=2020)),
+])
+def test_2x2_charts_agree(ask, wh, question, kw):
+    full = web.parse_result(answers.compare(wh, **kw))
+    live = next(e for e in ask(question)[0]["events"] if e["type"] == "data")
+    for axis in ("x", "y"):
+        assert live["grid"][axis] | {"middle": 0} == full["grid"][axis] | {"middle": 0}
+        assert live["grid"][axis]["middle"] == pytest.approx(full["grid"][axis]["middle"], abs=0.0011)
+    assert live["grid"]["who"] == full["grid"]["who"]
+
+    def dots(d):
+        at = [d["columns"].index(k) for k in (d["columns"][0], d["grid"]["x"]["col"], d["grid"]["y"]["col"])]
+        return sorted((round(float(r[at[1]]), 3), round(float(r[at[2]]), 3)) for r in d["rows"])
+    a, b = dots(live), dots(full)
+    assert len(a) == len(b) > 20  # names can differ: a few are spelled two ways in the feed
+    for p, q in zip(a, b):
+        assert p == pytest.approx(q, abs=0.0011)
+
+
+def test_2x2_needs_two_known_stats_and_one_season(ask):
+    got = ask("2x2", "2x2 of sacks", "passing yards and points allowed", "completion percentage and air yards in 2003",
+              "air yards and fantasy points since 2020", "2x2 of rushing yards and fantasy points and sacks")
+    for g in got:
+        assert g["answer"] is None and g["events"][-1]["text"]
+    assert "Which two stats" in got[0]["events"][-1]["text"] and "Which two stats" in got[1]["events"][-1]["text"]
+
+
+def test_a_2x2_can_be_followed_up(ask):
+    later, pos, back = ask(["2x2 of air yards and fantasy points", "what about 2023?"],
+                           ["2x2 of air yards and fantasy points", "and tight ends?"],
+                           ["2x2 of air yards and fantasy points", "Who led the league in sacks in 2024?"])
+    assert later["answer"]["grid"]["season"] == 2023 and pos["answer"]["grid"]["who"] == "tight ends"
+    assert back["answer"]["rows"][0]["player"] == "Trey Hendrickson" and "grid" not in back["answer"]
+
+
+def test_routes_wait_for_the_season_to_end(ask, wh):
+    season, done = wh.con.execute("SELECT current_season, (SELECT max(season) FROM player_season_stats WHERE routes > 0) "
+                                  "FROM warehouse_meta").fetchone()
+    if season == done:
+        pytest.skip("this season's routes are out")
+    got = ask("Who leads the league in yards per route run this year?", "yards per route run in 2010",
+              "Who has the best yards per route run?", "target share and yards per route run")
+    assert got[2]["answer"]["rows"][0]["season"] == done and got[3]["answer"]["grid"]["season"] == done
+    assert all(f"for {season} come out" in g["answer"]["text"] for g in got[2:])
+    assert got[0]["answer"] is None and str(done) in got[0]["events"][-1]["text"]
+    assert got[1]["answer"] is None and "2016" in got[1]["events"][-1]["text"]
+    with pytest.raises(answers.BadRequest, match="after the season"):
+        answers.leaders(wh, "yards_per_route_run")
+
+
+def test_lowest_only_works_where_it_means_something(ask, wh):
+    fewest, best = ask("Who had the lowest pressures in 2024?", "Who has the best time to throw?")
+    assert fewest["answer"] is None and best["answer"] is None
+    with pytest.raises(answers.BadRequest, match="tie at zero"):
+        answers.leaders(wh, "interceptions_thrown", order="lowest")
+
+
+def test_a_missing_number_is_never_shown_as_zero(ask):
+    never, one, yards = ask("What was Peyton Manning's time to throw in 2010?", "Jalen Hurts snap share",
+                            "What was Puka Nacua's yards per route run in 2025?")
+    assert never["answer"] is None and one["answer"] is None
+    assert "**3.67** yards per route run" in yards["answer"]["text"]
+
+
+def test_team_rankings_agree(ask, wh):
+    def case(metric, order="highest", season=2024, **kw):
+        return dict(metric=metric, season=season, order=order, by="team", **kw)
+    cases = [
+        ("Which team had the most points per drive in 2024?", case("points_per_drive")),
+        ("Which defense allowed the fewest points per drive in 2003?", case("points_allowed_per_drive", "lowest", 2003)),
+        ("Which defense blitzed the most in 2024?", None),  # "blitzed" is the passer's word
+        ("Which defense had the highest blitz rate in 2024?", case("blitz_rate")),
+        ("Which team used the most motion in 2025?", case("motion_rate", season=2025)),
+        ("Best three and out rate in 1999", case("three_and_out_rate", "lowest", 1999)),
+        ("Which team had the most sacks in 2024?", case("sacks")),
+        ("Which team had the fewest turnovers in 2024?", case("turnovers", "lowest")),
+        ("Which offense had the best sack rate in 2015?", case("sack_rate", "lowest", 2015)),
+        ("Which team had the highest play action rate in 2025?", case("play_action_rate", season=2025)),
+        ("Highest points per drive in the 2019 playoffs", case("points_per_drive", season=2019, season_type="POST")),
+        ("Which team has the most points per drive this year?", case("points_per_drive", season=None)),
+        ("Which team had the highest blitz rate in 2015?", "never"),
+    ]
+    for (question, kw), got in zip(cases, ask(*[q for q, _ in cases])):
+        if kw is None:
+            continue
+        if kw == "never":
+            assert got["answer"] is None and "2022" in got["events"][-1]["text"], question
+            continue
+        want = [(r["rank"], r["team"], list(r.values())[-1]) for r in rows(wh, answers.leaders, **kw)]
+        have = [(r["rank"], r["team"], r["value"]) for r in got["answer"]["rows"]]
+        assert [w[:2] for w in want] == [h[:2] for h in have], question
+        assert all(abs(a[2] - b[2]) < 0.0011 for a, b in zip(want, have)), question
+
+
+def test_team_questions_that_mean_something_else(ask, wh):
+    """What a defense gave up is not what it did, and a whole team's stat is not a player's."""
+    for got in ask("Which defense has the most rushing yards?", "Which offense has the most sacks?", "Sacks against the blitz",
+                   "Completion percentage against man coverage", "Which team has the most separation?"):
+        assert got["answer"] is None
+    one, player = ask("Eagles points per drive in 2024", "Who led the Eagles in sacks in 2024?")
+    assert one["answer"]["rows"][0]["rank"] == 6 and "**2.72** points per drive" in one["answer"]["text"]
+    assert "player" in player["answer"]["rows"][0]
+    with pytest.raises(answers.BadRequest, match="kept for teams"):
+        answers.leaders(wh, "points_per_drive", position="QB")
+    with pytest.raises(answers.BadRequest, match="isn't kept for teams"):
+        answers.leaders(wh, "separation", by="team")

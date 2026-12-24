@@ -37,10 +37,13 @@ def build(run: Runner) -> list[Callable[..., str]]:
         season_type: SeasonType = "REG",
         scoring: Scoring = "half",
         limit: int = 10,
+        order: Literal["highest", "lowest"] = "highest",
+        by: Literal["player", "team"] | None = None,
     ) -> str:
-        """Rank NFL players by a season stat. Use for "who leads the league in
+        """Rank NFL players or teams by a season stat. Use for "who leads the league in
         sacks", "most rushing yards in 2023", "Lions target leaders" and "most
-        receiving yards in a season". Do not answer these from memory.
+        receiving yards in a season". Also "which team has
+        the most sacks" and points_per_drive. Do not answer these from memory.
 
         Args:
             metric: A stat such as sacks, passing_yards, rushing_tds, receptions,
@@ -52,9 +55,45 @@ def build(run: Runner) -> list[Callable[..., str]]:
             season_type: REG for regular season, POST for playoffs.
             scoring: Fantasy metrics only: half, ppr or std.
             limit: How many ranks to return.
+            order: lowest for rates where low is good (sack_rate, bad_throw_rate,
+                turnover_worthy_rate, missed_tackle_rate) when asked who is best.
+            by: team to rank teams; add team for where one team ranks. A team's
+                offense and defense stats are its own, never what it allowed.
         """
         return run(_safe(lambda wh: answers.leaders(
-            wh, metric, season, all_seasons, position, team, season_type, scoring, limit)))
+            wh, metric, season, all_seasons, position, team, season_type, scoring, limit, order, by)))
+
+    def compare(
+        x: str,
+        y: str,
+        by: Literal["player", "team"] | None = None,
+        position: str | None = None,
+        season: int | None = None,
+        season_type: SeasonType = "REG",
+        scoring: Scoring = "half",
+        minimum: int | None = None,
+    ) -> str:
+        """Two stats side by side for every qualifying player or team in a season,
+        split into four groups at the median. Use for a 2x2, quadrant or scatter
+        chart, or "who is high in both": air yards and fantasy points, completion
+        percentage and air yards, deep throw rate and long run rate, points scored
+        and points allowed. Works for players and for teams.
+
+        Args:
+            x: Stat across, as in leaders. Pair a rate with a rate: with
+                completion_percentage, "air yards" is average_pass_depth.
+            y: Stat up. Rates include deep_throw_rate and long_run_rate.
+            by: player or team. Omit to let the stats decide: a passing stat with
+                a rushing one compares teams.
+            position: QB, RB, WR/TE, WR, TE, LB, DB... Omit to let the stats decide.
+            season: Season year. Omit for the current season.
+            season_type: REG for regular season, POST for playoffs.
+            scoring: Fantasy metrics only: half, ppr or std.
+            minimum: Attempts, carries, targets or tackles needed over the season.
+                Omit for the usual cutoff, scaled to the weeks played.
+        """
+        return run(_safe(lambda wh: answers.compare(
+            wh, x, y, by, position, season, season_type, scoring, minimum)))
 
     def fantasy_finish(
         position: str | None = None,
@@ -156,7 +195,7 @@ def build(run: Runner) -> list[Callable[..., str]]:
         """
         return run(lambda wh: wh.run_sql(query))
 
-    return [leaders, fantasy_finish, streak, list_tables, describe_table, resolve_player, run_sql]
+    return [leaders, compare, fantasy_finish, streak, list_tables, describe_table, resolve_player, run_sql]
 
 
 def sql_guide_for(run: Runner) -> Callable[[], str]:
@@ -165,7 +204,7 @@ def sql_guide_for(run: Runner) -> Callable[[], str]:
     def sql_guide() -> str:
         """Read once before the first run_sql call: data traps, what terms mean,
         the main views and their columns, worked example queries, and how current
-        the data is. Not needed for leaders, fantasy_finish or streak."""
+        the data is. Not needed for leaders, compare, fantasy_finish or streak."""
         return run(lambda wh: prompt.build(wh.con, include_header=False))
 
     return sql_guide

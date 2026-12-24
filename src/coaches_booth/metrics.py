@@ -29,6 +29,13 @@ class Metric:
     sql: str
     volume: str | None = None  # column that must reach `minimum` over a full season
     minimum: int = 0
+    percent: bool = False  # shown as 64.1%, not 0.641
+    low: bool = False  # the lowest number is the best one
+    family: str | None = None  # who a 2x2 compares, where the SQL doesn't say
+
+    @property
+    def columns(self) -> set[str]:
+        return set(re.findall(r"[a-z]\w*", f"{self.sql} {self.volume or ''}")) - {"nullif"}
 
     @property
     def qualifier(self) -> str | None:
@@ -37,8 +44,7 @@ class Metric:
     @property
     def missing(self) -> frozenset[int]:
         """Seasons this can't be answered for, from the columns it uses."""
-        used = set(re.findall(r"\w+", f"{self.sql} {self.volume or ''}"))
-        return frozenset(y for col, years in gaps().items() if col in used for y in years)
+        return frozenset(y for col, years in gaps().items() if col in self.columns for y in years)
 
 
 @dataclass
@@ -55,6 +61,12 @@ class MetricResult:
 def gaps() -> dict[str, range]:
     raw = yaml.safe_load(METRICS_PATH.read_text())["gaps"]
     return {col: range(first, last + 1) for col, (first, last) in raw.items()}
+
+
+@cache
+def after_season() -> tuple[str, ...]:
+    """Columns whose numbers for a season are published once it is over."""
+    return tuple(yaml.safe_load(METRICS_PATH.read_text())["after_season"])
 
 
 def span(years) -> str:
@@ -74,6 +86,9 @@ def load(path: Path | None = None) -> tuple[list[str], list[Metric]]:
             sql=m["sql"],
             volume=m.get("volume"),
             minimum=m.get("minimum", 0),
+            percent=m.get("percent", False),
+            low=m.get("low", False),
+            family=m.get("family"),
         )
         for m in raw["metrics"]
     ]
@@ -102,17 +117,28 @@ def verify_all(con: duckdb.DuckDBPyConnection) -> list[MetricResult]:
     return [verify_one(con, m) for m in load()[1]]
 
 
+def _since(m: Metric) -> str:
+    return f"Starts {max(m.missing) + 1}." if min(m.missing) == 1999 else f"No usable data {span(m.missing)}."
+
+
+def _where(m: Metric) -> str:
+    sql = "" if m.sql == m.id else f"`{m.sql}`"
+    return sql if m.relation == "player_season_stats" else f"{sql} from `{m.relation}`".strip()
+
+
 def render() -> str:
     """The prompt section."""
     defaults, items = load()
     out = ["Use these meanings unless the question says otherwise.", ""]
     out += [f"- {d}" for d in defaults]
-    out += ["", "| metric | people say | meaning | SQL | from | min. volume |",
-            "| --- | --- | --- | --- | --- | --- |"]
+    out += ["", "Metrics come from `player_season_stats` unless the SQL cell names another view. "
+            "An empty SQL cell means the column has the metric's name.", "",
+            "| metric | people say | meaning | SQL | min. volume |",
+            "| --- | --- | --- | --- | --- |"]
     out += [
-        f"| {m.id} | {', '.join(m.synonyms)} | {m.definition}"
-        f"{f' **No usable data {span(m.missing)}.**' if m.missing else ''} | `{m.sql}` "
-        f"| `{m.relation}` | {m.qualifier or ''} |"
+        f"| {m.id} | {', '.join(s for s in m.synonyms if s != m.id.replace('_', ' '))} | {m.definition}"
+        f"{' Lower is better.' if m.low else ''}"
+        f"{f' **{_since(m)}**' if m.missing else ''} | {_where(m)} | {m.qualifier or ''} |"
         for m in items
     ]
     return "\n".join(out)

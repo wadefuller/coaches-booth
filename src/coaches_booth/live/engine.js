@@ -33,12 +33,59 @@ async function column(name, rows, empty) {
 // -- what words mean --------------------------------------------------------
 const sum = (...cols) => ({ cols, value: a => a.reduce((x, y) => x + y, 0) });
 const rate = (a, b, volume, minimum) => ({ cols: [a, b], value: ([x, y]) => (y ? x / y : null), volume, minimum, rate: true });
+// A rate the export already worked out, with the count that says who qualifies.
+const ready = (col, volume, minimum, family) => ({ cols: [col, volume], value: ([x]) => x, volume: 1, minimum, rate: true, top: "highest", family, blank: true });
+// A stat only a whole offense or defense has.
+const squad = col => ({ cols: [col], value: ([x]) => x, rate: true, top: "highest", family: "team", blank: true, squad: true });
+const UNITS = { dropbacks_vs_blitz: "dropbacks against the blitz", dropbacks_vs_man: "dropbacks against man coverage", dropbacks_vs_zone: "dropbacks against zone coverage", routes_vs_man: "routes against man coverage", routes_vs_zone: "routes against zone coverage", contested_targets: "contested targets", carries: "carries", attempts: "attempts", targets: "targets", routes: "routes", dropbacks: "dropbacks", offense_snaps: "snaps", receptions: "catches", tackle_tries: "tackle tries" };
 // Order matters: the longer phrase must be crossed off before the shorter one.
 const METRICS = [
+  { id: "play_action_rate", ...ready("play_action_rate", "attempts", 200, "QB"), pct: true, name: "play-action rate", re: /play action (?:rate|percentage|percent|pct|%)/ },
+  { id: "epa_vs_blitz", ...ready("epa_vs_blitz", "dropbacks_vs_blitz", 50, "QB"), name: "EPA per dropback against the blitz", re: /epa (?:per (?:dropback|play|pass) )?(?:vs|versus|against|when)(?: the)? blitz(?:ed)?(?! (?:rate|percentage|percent|pct|%))/ },
+  { id: "epa_vs_man", ...ready("epa_vs_man", "dropbacks_vs_man", 50, "QB"), name: "EPA per dropback against man coverage", re: /epa (?:per (?:dropback|play|pass) )?(?:vs|versus|against|when)(?: the)? man(?: to man)?(?: coverage| defense)?/ },
+  { id: "epa_vs_zone", ...ready("epa_vs_zone", "dropbacks_vs_zone", 100, "QB"), name: "EPA per dropback against zone coverage", re: /epa (?:per (?:dropback|play|pass) )?(?:vs|versus|against|when)(?: the)? zone(?: coverage| defense)?/ },
+  { id: "yards_per_route_vs_man", ...ready("yards_per_route_vs_man", "routes_vs_man", 75, "WR/TE"), name: "yards per route run against man coverage", re: /(?:yards per route(?: run)?|yprr) (?:vs|versus|against|when)(?: the)? man(?: to man)?(?: coverage| defense)?/ },
+  { id: "yards_per_route_vs_zone", ...ready("yards_per_route_vs_zone", "routes_vs_zone", 150, "WR/TE"), name: "yards per route run against zone coverage", re: /(?:yards per route(?: run)?|yprr) (?:vs|versus|against|when)(?: the)? zone(?: coverage| defense)?/ },
+  { id: "blitz_rate_faced", ...ready("blitz_rate_faced", "attempts", 200, "QB"), pct: true, name: "blitz rate faced", re: /blitz(?:ed)? (?:rate|percentage|percent|pct|%) (?:faced|against)|blitzed(?: (?:rate|percentage|percent|pct|%))?/ },
+  { id: "pressure_rate_faced", ...ready("pressure_rate_faced", "attempts", 200, "QB"), pct: true, low: true, name: "pressure rate faced", re: /pressured? (?:rate|percentage|percent|pct|%)(?: (?:faced|allowed))?|pressured/ },
+  { id: "drop_rate", ...ready("drop_rate", "targets", 50, "WR/TE"), pct: true, low: true, name: "drop rate", re: /drop(?:s|ped)?(?: pass)? (?:rate|percentage|percent|pct|%)/ },
+  { id: "drops", ...sum("drops"), family: "WR/TE", name: "drops", re: /drops|dropped (?:passes|balls)/ },
+  { id: "contested_catch_rate", ...ready("contested_catch_rate", "contested_targets", 12, "WR/TE"), pct: true, name: "contested catch rate", re: /contested (?:catch|target) (?:rate|percentage|percent|pct|%)/ },
+  { id: "points_allowed_per_drive", ...squad("points_allowed_per_drive"), low: true, defense: true, name: "points allowed per drive", re: /points (?:allowed|against|given up|surrendered) (?:per|a) drive|points per drive (?:allowed|against)/ },
+  { id: "points_per_drive", ...squad("points_per_drive"), name: "points per drive", re: /points(?: scored)? (?:per|a) drive/ },
+  { id: "three_and_out_rate", ...squad("three_and_out_rate"), pct: true, low: true, name: "three-and-out rate", re: /(?:three|3) and outs?(?: (?:rate|percentage|percent|pct|%))?/ },
+  { id: "blitz_rate", ...squad("blitz_rate"), pct: true, defense: true, name: "blitz rate", re: /blitz (?:rate|percentage|percent|pct|%)|blitzes|(?<=(?:teams?|defenses?|does|do) )blitz/ },
+  { id: "motion_rate", ...squad("motion_rate"), pct: true, name: "motion rate", re: /(?:pre ?snap )?motion(?: (?:rate|percentage|percent|pct|%))?/ },
+  { id: "time_to_throw", ...ready("time_to_throw", "attempts", 200, "QB"), unit: " seconds", name: "average time to throw", re: /(?:average )?(?:time to throw|release time)/ },
+  { id: "sack_rate", cols: ["sacks_suffered", "attempts"], value: ([s, a]) => (a + s ? s / (a + s) : null), volume: 1, minimum: 200, rate: true, top: "highest", family: "QB", pct: true, low: true, name: "sack rate", re: /sack (?:rate|percentage|percent|pct|%)/ },
+  { id: "bad_throw_rate", ...ready("bad_throw_rate", "attempts", 200, "QB"), pct: true, low: true, name: "bad throw rate", re: /(?:bad|poor|off ?target) (?:throw|pass) (?:rate|percentage|percent|pct|%)/ },
+  { id: "turnover_worthy_rate", ...ready("turnover_worthy_rate", "attempts", 200, "QB"), pct: true, low: true, name: "turnover-worthy throw rate", re: /(?:turnover|interception) worthy (?:(?:throw|pass|play) )?(?:rate|percentage|percent|pct|%)/ },
+  { id: "separation", ...ready("separation", "targets", 50, "WR/TE"), unit: " yards", name: "average separation", re: /(?:average )?separation/ },
+  { id: "yac_over_expected", ...ready("yac_over_expected", "receptions", 40, "WR/TE"), name: "yards after catch over expected", re: /(?:yards after (?:the )?catch|yac) (?:over|above) (?:expected|expectation)(?: per (?:catch|reception))?|yacoe/ },
+  { id: "rushing_yards_over_expected_per_carry", ...ready("rushing_yards_over_expected_per_carry", "carries", 100, "RB"), name: "rushing yards over expected per carry", re: /(?:rush(?:ing)? )?yards (?:over|above) (?:expected|expectation)(?: per (?:carry|attempt|rush))?|ryoe(?: per (?:carry|attempt|rush))?/ },
+  { id: "yards_after_contact_per_carry", ...ready("yards_after_contact_per_carry", "carries", 100, "RB"), name: "yards after contact per carry", re: /(?:rushing )?yards after (?:first )?contact(?: per (?:carry|attempt|rush))?/ },
+  { id: "broken_tackles", ...sum("broken_tackles"), family: "RB", name: "broken tackles", re: /broken tackles|tackles broken/ },
+  { id: "missed_tackle_rate", ...ready("missed_tackle_rate", "tackle_tries", 50, "DEF"), pct: true, low: true, name: "missed tackle rate", re: /missed tackle (?:rate|percentage|percent|pct|%)/ },
+  { id: "pressures", ...sum("pressures"), family: "DEF", name: "pressures", re: /(?:(?:qb|quarterback) )?pressures/ },
+  { id: "target_share", ...ready("target_share", "targets", 50, "WR/TE"), pct: true, name: "target share", re: /targets? share|share of (?:the |their |his )?(?:teams? )?targets/ },
+  { id: "snap_share", ...ready("snap_share", "offense_snaps", 300, "other"), pct: true, name: "snap share", re: /(?:offensive )?snap (?:share|percentage|percent|pct|rate|%)|share of (?:the |their |his )?(?:teams? )?(?:offensive )?snaps/ },
+  { id: "yards_per_route_run", ...ready("yards_per_route_run", "routes", 200, "WR/TE"), name: "yards per route run", re: /(?:receiving )?yards (?:per|a) route(?: run)?|yprr/ },
+  { id: "targets_per_route_run", ...ready("targets_per_route_run", "routes", 200, "WR/TE"), pct: true, name: "targets per route run", re: /targets? (?:rate )?(?:per|a) route(?: run)?|tprr/ },
+  { id: "red_zone_targets", ...sum("red_zone_targets"), family: "WR/TE", name: "red zone targets", re: /red ?zone targets|targets (?:in|inside) the (?:red ?zone|20)/ },
+  { id: "carries_inside_5", ...sum("carries_inside_5"), family: "RB", name: "carries inside the 5", re: /(?:carries|rushes|rushing attempts) inside (?:the )?(?:5|five)(?: yard line)?|inside (?:the )?(?:5|five) (?:carries|rushes)|goal ?line (?:carries|rushes)/ },
+  { id: "rushing_success_rate", ...ready("rushing_success_rate", "carries", 100, "RB"), pct: true, name: "rushing success rate", re: /(?:rush(?:ing)?|run(?:ning)?) success rate/ },
+  { id: "passing_cpoe", ...ready("passing_cpoe", "attempts", 200, "QB"), name: "completion rate over expected", re: /completion (?:percentage|percent|pct|rate|%) (?:over|above) (?:expected|expectation)|cpoe/ },
+  { id: "epa_per_dropback", ...ready("epa_per_dropback", "dropbacks", 200, "QB"), name: "EPA per dropback", re: /epa (?:per|a) (?:dropback|drop back)/ },
+  { id: "takeaways", ...sum("def_interceptions", "fumble_recovery_opp"), name: "takeaways", re: /takeaways|turnovers forced|forced turnovers/ },
+  { id: "turnovers", ...sum("passing_interceptions", "fumbles_lost_total"), name: "turnovers", re: /turnovers|giveaways/ },
   { id: "average_depth_of_target", ...rate("receiving_air_yards", "targets", 1, 50), top: "highest", name: "average depth of target", re: /(?:average )?(?:depth of target|target depth)|adot|(?:receiving )?air (?:yards|yds) (?:per|a) target/ },
   { id: "average_pass_depth", ...rate("passing_air_yards", "attempts", 1, 200), top: "highest", name: "average pass depth", re: /average (?:depth of (?:throw|pass)|(?:throw|pass) depth)|(?:passing )?air (?:yards|yds) (?:per|an) (?:pass )?attempt/ },
   { id: "passing_air_yards", ...sum("passing_air_yards"), name: "passing air yards", re: /pass(?:ing)? air (?:yards|yardage|yds)|air (?:yards|yds) (?:thrown|passing)/ },
   { id: "receiving_air_yards", ...sum("receiving_air_yards"), name: "receiving air yards", re: /(?:receiving )?air (?:yards|yardage|yds)/ },
+  { id: "deep_throw_rate", ...rate("passing_deep_attempts", "attempts", 1, 200), pct: true, top: "highest", name: "deep throw rate", re: /deep (?:throw|ball|pass|passing|shot|attempt) (?:rate|percentage|percent|pct|%)/ },
+  { id: "deep_throws", ...sum("passing_deep_attempts"), name: "deep throws", re: /deep (?:throws?|balls?|pass(?:es)?|shots?|attempts?)/ },
+  { id: "long_run_rate", ...rate("rushing_10", "carries", 1, 100), pct: true, top: "highest", name: "long run rate", re: /(?:long|explosive|big) (?:run|rush|rushing|carry) (?:rate|percentage|percent|pct|%)/ },
+  { id: "long_runs", ...sum("rushing_10"), name: "long runs", re: /(?:long|explosive|big) (?:runs?|rushes|carries)/ },
   { id: "longest_field_goal", ...sum("fg_long"), max: true, name: "longest field goal", re: /longest (?:made )?(?:field goals?|fgs?)/ },
   { id: "field_goals", ...sum("fg_made"), name: "field goals", re: /(?:made )?(?:field goals?|fgs?)(?: made)?/ },
   { id: "completion_percentage", ...rate("completions", "attempts", 1, 200), pct: true, name: "completion percentage", re: /completion (?:percentage|percent|pct|rate|%)/ },
@@ -74,6 +121,44 @@ const METRICS = [
   { id: "fantasy_points", fantasy: true, name: "fantasy points", re: /fantasy (?:points|pts|scoring|scorers?|leaders?)|(?:points|pts) in fantasy/ },
 ];
 const METRIC = Object.fromEntries(METRICS.map(m => [m.id, m]));
+const ROUTES = "A route here is a pass play the player was on the field for, so sites that chart every route may run a little higher.";
+const MAN = "Man coverage was charted more often from 2023, so compare players within a season.";
+const EXPLAIN = {
+  play_action_rate: "That's how often he faked a handoff first, charted by FTN.",
+  blitz_rate_faced: "That's how often a defense sent an extra rusher at him, charted by FTN.",
+  epa_vs_blitz: "EPA is how many points a play was worth to the team. FTN charts the blitzes.",
+  pressure_rate_faced: "Pro Football Reference charts pressures. Lower is better, and other sites count more.",
+  epa_vs_man: `EPA is how many points a play was worth to the team. ${MAN}`,
+  epa_vs_zone: "EPA is how many points a play was worth to the team.",
+  yards_per_route_vs_man: MAN,
+  drops: "Pro Football Reference charts drops. They're a judgment call, so other sites may differ.",
+  drop_rate: "That's drops per target, charted by Pro Football Reference. Lower is better.",
+  contested_catch_rate: "FTN charts contested catches: how often he came down with the ball when a defender was right there.",
+  points_per_drive: "Kneel-downs and return touchdowns don't count.",
+  points_allowed_per_drive: "Lower is better. Kneel-downs and return touchdowns don't count.",
+  three_and_out_rate: "That's how often a drive went three plays without a first down and ended in a punt. Lower is better.",
+  blitz_rate: "That's how often a defense sent an extra rusher on a pass play, charted by FTN.",
+  motion_rate: "That's how often a player was in motion on a run or pass play, charted by FTN.",
+  time_to_throw: "That's seconds from snap to throw, by the league's player tracking. Longer isn't better or worse: scramblers hold the ball longest.",
+  sack_rate: "Sack rate is sacks per pass play, so lower is better.",
+  bad_throw_rate: "Pro Football Reference charts bad throws. Lower is better.",
+  turnover_worthy_rate: "FTN charts throws that deserved to be picked, caught or not. Lower is better. It flagged far more in 2022, so compare players within a season.",
+  separation: "Separation is the distance to the nearest defender when the ball arrives, by the league's player tracking.",
+  yac_over_expected: "That's yards per catch beyond what an average player would add after the same catch.",
+  rushing_yards_over_expected_per_carry: "That's yards per carry beyond what the blocking and defenders allowed for, by the league's player tracking.",
+  yards_after_contact_per_carry: "Pro Football Reference charts where first contact happened, starting in 2018.",
+  broken_tackles: "Pro Football Reference charts broken tackles, on runs and catches.",
+  pressures: "Pressures are sacks, hits and hurries, charted by Pro Football Reference. Other sites chart their own and often count more.",
+  missed_tackle_rate: "Pro Football Reference charts missed tackles. Lower is better.",
+  target_share: "Target share is the slice of a team's passes thrown to one player, in the games he played.",
+  snap_share: "Snap share is how much of the offense's playing time a player got, in the games he was active. Backs, receivers and tight ends only.",
+  yards_per_route_run: ROUTES, targets_per_route_run: ROUTES,
+  rushing_success_rate: "A run is a success if it left the team better placed to score: 4 yards on 3rd and 3 counts, 4 yards on 3rd and 8 doesn't.",
+  passing_cpoe: "That's in percentage points: how much more often he completes passes than an average quarterback would on the same throws.",
+  epa_per_dropback: "EPA is how many points a play was worth to the team. This averages it over every throw, sack and scramble.",
+  turnovers: "Turnovers are interceptions thrown plus fumbles lost.",
+  takeaways: "Takeaways are interceptions plus fumbles recovered from the other team.",
+};
 const SCORING = { half: "half-PPR", ppr: "full PPR", std: "standard" };
 const POSITIONS = [["QB", /quarterbacks?|qbs?/], ["RB", /running ?backs?|rbs?/], ["WR", /wide receivers?|wide ?outs?|receivers?|wrs?/], ["TE", /tight ends?|tes?/],
   ["LB", /linebackers?|lbs?/], ["DB", /defensive backs?|dbs?/], ["DL", /defensive line(?:men|man)?|dls?/], ["K", /(?:place)?kickers?/]];
@@ -90,7 +175,7 @@ const count = s => COUNTS[s] || +s;
 const set = s => new Set(s.split(" "));
 const FILLER = {
   any: set("who whos what whats which is are was were the a an in on for of to by with has have had did do does nfl season seasons year years his their and s please tell me show give list"),
-  leaders: set("league leagues player players that lead leads led leading leader leaders top most highest best ranked ranking ranks ranking number get got gotten recorded record records made make caught catch threw throw thrown passed rushed run ran gained gain posted scored score all total any anyone during among finished finish"),
+  leaders: set("league leagues player players that lead leads led leading leader leaders top most highest best ranked ranking ranks ranking number get gets got gotten recorded record records made make caught catch threw throw thrown passed rushed run ran gained gain posted scored score all total any anyone during among finished finish"),
   finish: set("fantasy league player finish finished finishes finishing as at end ended up overall final football scoring how rank ranked top highest best leaders was year where place placed did get"),
   streak: set("when last time someone somebody anyone any player players most recent recently latest had scored score scores scoring put up went go gone game games week weeks at least or more than each every fantasy straight consecutive row that longest streak streaks run runs ever how long there been since it nfl league record gained gain gaining made make caught catch threw throw"),
   player: set("how many much going doing play played playing perform performed passed good season seasons stats stat statistics numbers line look looking looked been so well get got gotten throw thrown threw run ran rush rushed score scored gain gained catch caught made make record recorded finish finished finishes rank ranked fantasy where overall total this far about as"),
@@ -161,9 +246,25 @@ function understand(question, P) {
     if (cross(/fantasy(?: points)?/) && got.stat !== "points") got.odd = true;
   }
 
+  if (!got.games && !got.longest && cross(/game by game|week by week|(?:by|each|every) (?:week|game)|weekly(?: stats)?|game logs?/)) got.weekly = true;
+  while (cross(/2 ?x? ?2|2 by 2|two by two|scatter ?plots?|scatter|quadrants?|matrix/)) got.grid = true;
+  while (cross(/(?:charts?|graphs?|plot|plots)(?: of)?/));  // the page charts what it can without being asked
   if ((m = cross(/(?:the )?(qb|rb|wr|te) ?#?(\d{1,2})(?: overall)?/))) { got.pos = m[1].toUpperCase(); got.rank = +m[2]; }
   if ((m = cross(`top ${N}`))) got.top = count(m[1]);
   if (!got.games && !got.longest) for (const k of METRICS) if (cross(k.re)) { got.metric = k.id; break; }
+  // "Best receiver against man coverage" leaves the stat to us.
+  let loose = "";
+  if (!got.metric && !got.games && !got.longest && (m = cross(/(?:perform(?:s|ed)? |good )?(?:vs|versus|against)(?: the)? (blitz|man|zone)(?: to man)?(?: coverage| defense)?/))) { loose = m[1]; got.metric = "epa_vs_" + loose; }
+  // "The best sack rate" is the lowest one. A count has no lowest: everyone on the bench ties at zero.
+  const asked = METRIC[got.metric];
+  if (asked?.pct) cross(/how often/);
+  if (asked?.rate) {
+    if (cross(/(?:the )?(?:lowest|least|smallest|fewest)/) || (asked.id === "time_to_throw" && cross(/(?:the )?(?:quickest|fastest|shortest)/))) got.asc = true;
+    else if (asked.id === "time_to_throw" && / (?:best|worst) /.test(text)) got.unclear = "best";
+    else if (cross(/(?:the )?worst/)) got.asc = !asked.low;
+    else if (cross(/(?:the )?best/)) got.asc = !!asked.low;
+  }
+  if (got.metric && !got.who) pairUp(got, cross, () => text, question);
   if (cross(/(?:on a |by |in )?(?:points )?per game(?: basis)?/) || (got.rank && got.metric === "fantasy_ppg")) got.perGame = true;
   // "Threw the most touchdowns" and "rushed for the most yards" name the stat with the verb.
   const verb = / (?:threw|throw|throws|thrown|passed) /.test(text) ? "passing" : / (?:rushed|ran|run|runs) /.test(text) ? "rushing" : / (?:caught|catch|catches) /.test(text) ? "receiving" : "";
@@ -174,7 +275,20 @@ function understand(question, P) {
   if (got.perGame) { if (got.metric === "fantasy_points") got.metric = "fantasy_ppg"; else if (got.metric !== "fantasy_ppg" && !got.rank) got.odd = "per game"; }
   if (!got.pos) for (const [pos, re] of POSITIONS) if (cross(re)) { got.pos = pos; break; }
   if (got.pos === "QB") got.metric = { defensive_interceptions: "interceptions_thrown", total_touchdowns: "passing_tds", receiving_air_yards: "passing_air_yards", average_depth_of_target: "average_pass_depth" }[got.metric] || got.metric;
+  const his = got.pos || (got.who?.length === 1 && posOf(c, P.rows[got.who[0]].at(-1)));
+  if (/^(?:man|zone)$/.test(loose) && /^(?:WR|TE|RB)$/.test(his)) got.metric = "yards_per_route_vs_" + loose;
+  if (got.metric === "blitz_rate" && (got.who || got.pos === "QB")) got.metric = "blitz_rate_faced";
+  if (got.pair) settle(got);
   for (const [code, [city, ...nick]] of Object.entries(TEAMS)) if (cross(plain(`(?:(?:${city}) )?(?:${nick.join("|")})`)) || (!/Los Angeles$|New York/.test(city) && cross(plain(city.replace("Los Angeles|", ""))))) { got.team = code; break; }
+  if (got.metric && !got.pair && !got.who && !got.pos) {
+    const k = METRIC[got.metric], own = family(k) === "DEF" || k.defense || k.id === "takeaways";
+    if (got.metric === "points_per_drive" && cross(/allow(?:s|ed|ing)?|(?:gives?|gave|given) up/)) got.metric = "points_allowed_per_drive";
+    // "Which defense has the most rushing yards" asks what it allowed, which we don't have.
+    const side = got.metric === "points_allowed_per_drive" || own ? "defenses?" : "offenses?";
+    if ((k.squad || !got.team) && cross(`(?:(?:which|what|for|each|every|all|by|among|per) )*(?:the )?(?:nfl )?(?:teams?(?: ${side})?|${side})`)) got.byTeam = true;
+    if (k.squad) { got.byTeam = true; cross(/scores?|scored|averages?|averaged|goes|went|uses?|used/); }
+    if (got.byTeam && !asked?.rate && cross(/(?:the )?(?:lowest|least|fewest)/)) got.asc = true;
+  }
 
   const intent = got.games || got.longest ? "streak" : got.who ? "player" : got.rank || (got.pos && !got.metric && / (?:finish|finished|fantasy) /.test(text)) ? "finish" : "leaders";
   got.fantasy = / (?:fantasy|finish|finished|finishes|rank|ranked) /.test(text);
@@ -188,18 +302,45 @@ function understand(question, P) {
     const alone = over(intent === "streak" ? "streak" : "player"), key = alone.join(" ");
     if (key.length > 3 && P.last.has(key)) { got.who = P.last.get(key); got.surname = alone.map(w => w[0].toUpperCase() + w.slice(1)).join(" "); left = []; }
   }
+  if (got.unclear && !got.pair && !got.who) left.push(`${got.unclear} time to throw`);
   got.left = left;
   return got;
 }
 
+// Two stats in one question make a 2x2: "air yards and fantasy points".
+const PASSING = /^(?:epa_per_dropback|epa_vs|play_action|blitz_rate_faced|pressure_rate|time_to_throw|sack_rate|bad_throw|turnover_worthy|completion_percentage|yards_per_attempt|average_pass_depth|deep_|passing_|completions|attempts|interceptions_thrown|sacks_taken)/;
+function pairUp(got, cross, text, question) {
+  const second = METRICS.find(k => k.id !== got.metric && new RegExp(`(?<= )(?:${k.re.source})(?= )`).test(text()));
+  if (!second) return;
+  cross(second.re); while (cross(/vs|versus|against|compared (?:to|with)|compare|by|plotted|relationship between|between|or|both/));
+  if (cross(/(?:(?:for|each|every|all|per|across|among|which) )*(?:the )?teams?(?: offenses?)?|offenses?/)) got.byTeam = true;
+  // The first stat named goes across the bottom.
+  const said = " " + plain(question).replace(/[^a-z0-9.+%]+/g, " ") + " ", at = m => said.search(new RegExp(m.re.source));
+  let pair = [METRIC[got.metric], second].sort((a, b) => at(a) - at(b)).map(m => m.id);
+  got.pair = pair; delete got.metric;
+}
+// "Air yards" and "interceptions" mean the passer's when the other stat is a passer's.
+function settle(got) {
+  let pair = got.pair; const passing = pair.some(id => PASSING.test(id)) || got.pos === "QB";
+  if (passing) pair = pair.map(id => ({ receiving_air_yards: "passing_air_yards", total_touchdowns: "passing_tds", defensive_interceptions: "interceptions_thrown", average_depth_of_target: "average_pass_depth" })[id] || id);
+  // A rate beside a season total mostly shows who played more, so match it with a rate.
+  if (pair.includes("passing_air_yards") && pair.some(id => METRIC[id].rate)) { pair = pair.map(id => id === "passing_air_yards" ? "average_pass_depth" : id); got.perThrow = true; }
+  got.pair = pair;
+}
+
 // A follow-up such as "and in 2020?" keeps what the last question was about.
-const SAYS = ["who", "metric", "rank", "games", "longest", "stat"];
+const SAYS = ["who", "metric", "rank", "games", "longest", "stat", "weekly", "pair"];
 function follow(before, now) {
   const says = SAYS.some(k => now[k]);
   if (!before || (says && !now.more) || !(says || now.when || now.pos || now.team || now.scoring || now.post || now.top)) return now;
   const out = { ...before, ...now, left: now.left, fantasy: before.fantasy || now.fantasy };
   if (now.when && !now.career) { delete out.career; if (!now.single) delete out.single; }
+  if (now.metric && now.asc == null) delete out.asc;
   if (now.metric) for (const k of ["rank", "games", "longest", "stat", "need"]) delete out[k];
+  if (now.games || now.longest || now.rank) delete out.weekly;
+  if (now.metric || now.who || now.rank || now.games || now.longest) delete out.pair;
+  if (now.pair) for (const k of ["metric", "who", "rank", "games", "longest", "stat", "weekly"]) delete out[k];
+  if (now.pos || now.who) delete out.byTeam;
   if (now.rank) { delete out.metric; delete out.who; }
   if (now.who) { delete out.top; if (!now.pos) delete out.pos; if (!now.team) delete out.team; }
   if (before.rank && now.pos && !now.rank) out.rank = before.rank;
@@ -213,8 +354,8 @@ const round = (v, n = 3) => (v == null ? null : +(Math.round(+(v + "e" + n)) + "
 const fmt = (v, m) => v == null ? "–" : m?.pct ? (v * 100).toFixed(1) + "%" : m?.rate ? v.toFixed(2) : v.toLocaleString("en-US", { maximumFractionDigits: 1 });
 const nth = n => n + (n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
 const join = a => a.length < 3 ? a.join(" and ") : a.slice(0, -1).join(", ") + " and " + a.at(-1);
-const ranked = (rows, limit) => {
-  rows.sort((a, b) => b.value - a.value || (a.player < b.player ? -1 : a.player > b.player ? 1 : 0));
+const ranked = (rows, limit, up) => {
+  rows.sort((a, b) => (up ? a.value - b.value : b.value - a.value) || (a.player < b.player ? -1 : a.player > b.player ? 1 : 0));
   let rank = 0; rows.forEach((r, i) => { if (!i || r.value !== rows[i - 1].value) rank = i + 1; r.rank = rank; });
   return rows.filter(r => r.rank <= limit);
 };
@@ -225,32 +366,67 @@ const checkSeason = (c, s) => { if (s < c.meta.first || s > c.meta.season) throw
 // Seasons a stat was never really collected for, from the columns it uses.
 const gapOf = (c, m) => { const g = (m.cols || []).map(x => c.meta.gaps[x]).filter(Boolean); return g.length ? [Math.min(...g.map(x => x[0])), Math.max(...g.map(x => x[1]))] : null; };
 const inGap = (gap, s) => !!gap && s >= gap[0] && s <= gap[1];
+// Routes for a season are published once it is over.
+const notYet = (c, ...ms) => { const m = ms.find(m => latest(c, m) < c.meta.season); return `${plural(m)} for ${c.meta.season} come out after the season ends.`; };
+const latest = (c, ...ms) => Math.min(c.meta.season, ...ms.flatMap(m => (m.cols || []).map(x => c.meta.late[x] ?? Infinity)));
+const checkLate = (c, m, from, to) => { const last = Math.min(...(m.cols || []).map(x => c.meta.late[x] ?? Infinity)); if (from > last) throw new Stop(`${plural(m)} come out after the season ends, so there's nothing for ${from} yet. The latest is ${last}.`, false); return Math.min(to, last); };
 const gapSays = (c, gap) => gap[0] === c.meta.first ? `only go back to ${gap[1] + 1}` : `are missing for ${gap[0]} through ${gap[1]}`;
 const plural = m => m.rate ? `${m.name[0].toUpperCase() + m.name.slice(1)} numbers` : m.name[0].toUpperCase() + m.name.slice(1);
 const checkGap = (c, m, from, to) => { const gap = gapOf(c, m); if (inGap(gap, from) && inGap(gap, to)) throw new Stop(`${plural(m)} ${gapSays(c, gap)}, so there's nothing for ${from === to ? from : `${from} through ${to}`}.`, false); return gap && from <= gap[1] && to >= gap[0] ? gap : null; };
 
-const statColumn = (c, name) => column(`season/${name}.json`, c.p.length, 0);
+const statColumn = (c, name, empty = 0) => column(`season/${name}.json`, c.p.length, empty);
 async function values(c, m, scoring) {
   if (m.fantasy) {
     const pts = await column(`season/points_${scoring}.json`, c.p.length, null);
     return { at: r => pts[r] == null ? null : m.id === "fantasy_ppg" ? pts[r] / c.g[r] : pts[r], pts };
   }
-  const cols = await Promise.all(m.cols.map(n => statColumn(c, n))), gap = gapOf(c, m);
+  const cols = await Promise.all(m.cols.map((n, i) => statColumn(c, n, m.blank && !i ? null : 0))), gap = gapOf(c, m);
   return { at: r => inGap(gap, c.s[r]) ? null : m.value(cols.map(x => x[r])), volume: m.volume != null ? cols[m.volume] : null, cols };
 }
 const fitsPosition = (c, r, pos) => !pos || (["QB", "RB", "WR", "TE"].includes(pos) ? c.fposs[c.fpos[r]] === pos : c.poss[c.pos[r]] === pos || c.groups[c.group[r]] === pos);
 const fitsTeam = (c, r, team) => !team || (c.teams[c.team[r]] || "").split("/").includes(team);
 const posOf = (c, r) => c.fposs[c.fpos[r]] || c.poss[c.pos[r]] || "";
 
+// Every team counts, so there is no minimum and the fewest means something.
+async function teamLeaders(P, q) {
+  const { c } = P, m = METRIC[q.metric], post = q.post ? 1 : 0, t = await load("teams.json"), when = q.when || { season: latest(c, m) };
+  const has = m.cols && m.cols.filter((_, i) => i !== m.volume);
+  if (m.fantasy || !has.every(x => t.stats[x])) throw new Stop(`We don't have ${m.name} for teams here.`);
+  if (when.season == null && !q.single) throw new Stop(`We can only rank teams one season at a time here. Add a year, or ask for the best "in a season".`);
+  const from = when.season ?? when.from ?? c.meta.first, to = when.season ?? when.to ?? c.meta.season;
+  checkSeason(c, from); checkSeason(c, to); checkLate(c, m, from, to);
+  const gap = checkGap(c, m, from, to), start = gap && from >= gap[0] ? gap[1] + 1 : from, one = when.season != null;
+  let rows = [];
+  t.team.forEach((code, i) => {
+    if (t.post[i] !== post || t.s[i] < from || t.s[i] > to || inGap(gap, t.s[i])) return;
+    const x = m.value(m.cols.map((k, n) => t.stats[k]?.[i] ?? (m.blank && !n ? null : 0)));
+    if (x != null) rows.push({ player: code, team: code, season: t.s[i], games: t.g[i], value: round(x) });
+  });
+  const up = q.asc ?? (q.team && m.low), all = ranked(rows, Infinity, up), scope = one ? inSeason(c, when.season) : `in a season, going back to ${start}`, po = q.post ? " in the playoffs" : "";
+  rows = q.team ? all.filter(r => r.team === q.team) : all.filter(r => r.rank <= Math.min(q.top || 10, 32));
+  if (!rows.length) throw new Stop(`${q.team ? teamName(q.team).replace("the", "The") : "Nobody"} ${q.team ? "don't show" : "shows"} up for ${m.name}${po} ${scope}.`, false);
+  const now = one && when.season === c.meta.season && !c.meta.done, first = rows.filter(r => r.rank === rows[0].rank), say = fmt(rows[0].value, m) + (m.unit || ""), most = up ? (m.rate ? "lowest" : "fewest") : m.rate ? "highest" : "most";
+  const nick = r => `**${teamName(r.team).replace(/^the /, "")}**${one ? "" : ` (${r.season})`}`;
+  const text = [q.team
+    ? `The ${nick(rows[0])} ${now ? "have" : "had"} ${m.rate ? `${/^[aeiou]/i.test(m.name) ? "an" : "a"} ${m.name} of **${say}**`.replace("a points", "**points").replace(/\*\*(points.*) of \*\*(.*)\*\*/, "**$2** $1") : `**${say}** ${m.name}`}${po} ${scope}, ${rows[0].rank === 1 ? "" : nth(rows[0].rank) + " "}${most}${one ? " in the league" : ""}.`
+    : `The ${join(first.slice(0, 6).map(nick))}${first.length > 6 ? ` and ${first.length - 6} others` : ""} ${first.length > 1 ? `${now ? "are" : "were"} tied for` : now ? "have" : "had"} the ${most} ${m.name}${po} ${scope}, with **${say}**${first.length > 1 ? " each" : ""}.`,
+    md(["Rank", "Team", ...(one ? [] : ["Season"]), "Games", m.name[0].toUpperCase() + m.name.slice(1)], rows.map(r => [r.rank, teamName(r.team).replace(/^the /, ""), ...(one ? [] : [r.season]), r.games, fmt(r.value, m)]))];
+  if (gap) text.push(`${plural(m)} ${gapSays(c, gap)}.`);
+  if (!q.when && latest(c, m) < c.meta.season) text.push(notYet(c, m));
+  if (EXPLAIN[m.id]) text.push(EXPLAIN[m.id].replace("at him", "at the quarterback").replace(/\bhe\b/g, "the player"));
+  return { step: `Ranking teams by ${m.name}`, text: text.join("\n\n"), rows: rows.map(({ player, ...r }) => r), assumed: [m.name, "teams", q.post ? "playoffs only" : "regular season only", scope.replace(/^in /, "")] };
+}
+
 async function leaders(P, q) {
   const { c } = P, m = METRIC[q.metric], scoring = q.scoring || "half", post = q.post ? 1 : 0, limit = Math.min(q.top || 10, 25);
-  const when = q.when || { season: c.meta.season }, v = await values(c, m, scoring);
+  const when = q.when || { season: latest(c, m) }, v = await values(c, m, scoring);
   const label = m.fantasy ? `${SCORING[scoring]} ${m.name}` : m.name, notes = [], assumed = [label];
   const totals = when.season == null && !q.single;
   const from = when.season ?? when.from ?? c.meta.first, to = when.season ?? when.to ?? c.meta.season;
   checkSeason(c, from); checkSeason(c, to);
   if (from > to) throw new Stop("Those years are backwards. Put the earlier one first.", false);
   // "Since 1999" for a stat that starts in 2009 has to say 2009.
+  checkLate(c, m, from, to);
   const gap = checkGap(c, m, from, to), start = gap && from >= gap[0] ? gap[1] + 1 : from;
   let rows = [], minimum = 0, scope;
 
@@ -271,7 +447,7 @@ async function leaders(P, q) {
     if (m.volume != null || m.id === "fantasy_ppg") {
       const weeks = when.season != null ? c.meta.weeks[q.post ? "POST" : "REG"][when.season] || 0 : 17;
       minimum = m.id === "fantasy_ppg" ? Math.max(1, Math.floor(weeks / 2)) : Math.ceil(m.minimum * Math.min(1, weeks / 17));
-      assumed.push(`minimum ${minimum} ${m.id === "fantasy_ppg" ? "games" : { carries: "carries", attempts: "attempts", targets: "targets" }[m.cols[1]]}`);
+      assumed.push(`minimum ${minimum} ${m.id === "fantasy_ppg" ? "games" : UNITS[m.cols[1]]}`);
     }
     for (let r = 0; r < c.p.length; r++) {
       if (c.post[r] !== post || c.s[r] < from || c.s[r] > to || !fitsPosition(c, r, q.pos) || !fitsTeam(c, r, q.team)) continue;
@@ -282,7 +458,7 @@ async function leaders(P, q) {
     scope = when.season != null ? inSeason(c, when.season) : `in a season${from > c.meta.first ? ` from ${start} through ${to}` : `, going back to ${start}`}`;
     if (q.team) notes.push("If a player changed teams midseason, the whole season counts.");
   }
-  rows = ranked(rows.filter(r => r.value > 0), limit);
+  rows = ranked(rows.filter(r => m.rate || r.value > 0), limit, q.asc);
   if (!rows.length) throw new Stop(`Nobody shows up for ${label}${q.post ? " in the playoffs" : ""} ${scope}.`, false);
   assumed.push(q.post ? "playoffs only" : "regular season only", scope.replace(/^in /, ""));
   if (minimum) notes.push(`Minimum ${assumed[1].replace("minimum ", "")}.`);
@@ -295,15 +471,19 @@ async function leaders(P, q) {
   if (m.id === "passing_air_yards") notes.push("Air yards are how far a pass travels past the line of scrimmage. Every throw counts, complete or not.");
   if (m.id === "average_depth_of_target") notes.push("That's air yards per target: how far downfield a player's passes are thrown.");
   if (m.id === "average_pass_depth") notes.push("That's air yards per attempt. Throwaways count, so some sites run a little higher.");
+  if (/^deep/.test(m.id)) notes.push("A deep throw travels 20 or more yards past the line of scrimmage.");
+  if (/^long_run/.test(m.id)) notes.push("A long run gains 10 or more yards.");
+  if (!q.when && latest(c, m) < c.meta.season) notes.push(notYet(c, m));
+  if (EXPLAIN[m.id]) notes.push(EXPLAIN[m.id]);
   if (m.fantasy) notes.push("No kickers or team defenses.");
 
   const first = rows.filter(r => r.rank === 1), top = first[0], where = q.team ? ` for ${teamName(q.team)}` : "", among = q.pos ? ` among ${PLURAL[q.pos]}` : "", po = q.post ? " in the playoffs" : "";
-  const say = m.max ? `${fmt(top.value, m)} yards` : m.rate ? fmt(top.value, m) : `${fmt(top.value, m)}`;
+  const say = m.max ? `${fmt(top.value, m)} yards` : m.rate ? fmt(top.value, m) + (m.unit || "") : `${fmt(top.value, m)}`;
   const year = r => when.season == null && !totals ? ` (${r.season})` : "";
   const live = when.season === c.meta.season && !c.meta.done;
   const lead = first.length > 1
-    ? `${join(first.slice(0, 6).map(r => `**${r.player}**${year(r)}`))}${first.length > 6 ? ` and ${first.length - 6} others` : ""} ${live ? "are" : "were"} tied for the most ${label}${among}${where}${po} ${scope}, with **${say}** each.`
-    : `**${top.player}** ${totals || live ? "has" : "had"} the ${m.rate ? m.top || "best" : m.max ? "" : "most"} ${label}${among}${where}${po} ${scope}, with **${say}**${year(top)}.`.replace("the  ", "the ");
+    ? `${join(first.slice(0, 6).map(r => `**${r.player}**${year(r)}`))}${first.length > 6 ? ` and ${first.length - 6} others` : ""} ${live ? "are" : "were"} tied for the ${q.asc ? "lowest" : m.rate ? "highest" : "most"} ${label}${among}${where}${po} ${scope}, with **${say}** each.`
+    : `**${top.player}** ${totals || live ? "has" : "had"} the ${q.asc ? "lowest" : m.rate ? m.top || "best" : m.max ? "" : "most"} ${label}${among}${where}${po} ${scope}, with **${say}**${year(top)}.`.replace("the  ", "the ");
   // "Leads the league in sacks" reads better than "has the most sacks", where it fits.
   const field = q.pos && !q.team ? `all ${PLURAL[q.pos]}` : q.team && !q.pos ? teamName(q.team) : !q.team ? "the league" : "";
   const simple = first.length === 1 && !totals && when.season != null && !m.rate && !m.max && !q.post && field;
@@ -311,6 +491,67 @@ async function leaders(P, q) {
   const cols = ["Rank", "Player", ...(totals ? ["Seasons"] : ["Team", ...(when.season == null ? ["Season"] : [])]), "Games", label[0].toUpperCase() + label.slice(1)];
   const line = r => [r.rank, r.player, ...(totals ? [r.years[0] === r.years[1] ? r.years[0] : `${r.years[0]}–${r.years[1]}`] : [r.team, ...(when.season == null ? [r.season] : [])]), r.games, fmt(r.value, m)];
   return { step: `Ranking players by ${m.name}`, text: [opening, md(cols, rows.map(line)), ...notes].join("\n\n"), rows, assumed };
+}
+const GROUPS = { QB: ["quarterbacks", ["QB"], "attempts", 200], RB: ["running backs", ["RB"], "carries", 100], "WR/TE": ["wide receivers and tight ends", ["WR", "TE"], "targets", 50],
+  WR: ["wide receivers", ["WR"], "targets", 50], TE: ["tight ends", ["TE"], "targets", 50], DEF: ["defenders", ["DL", "LB", "DB"], "tackles", 20] };
+const SHORT_NAME = { average_pass_depth: "air yards per attempt", average_depth_of_target: "air yards per target", completion_percentage: "completion rate" };
+const family = m => { if (m.family) return m.family; if (m.fantasy) return "fantasy"; const c = m.cols.join(" "); if (/def_/.test(c) && !/tds/.test(c)) return "DEF"; if (/passing_|attempts|completions|sacks_suffered/.test(c)) return "QB";
+  const rush = /rushing_|carries/.test(c), rec = /receiv|targets|recept/.test(c); return rush && rec ? "both" : rush ? "RB" : rec ? "WR/TE" : "other"; };
+const middle = a => { const s = [...a].sort((x, y) => x - y), n = s.length; return (s[(n - 1) >> 1] + s[n >> 1]) / 2; };
+
+// Two stats for everyone who qualifies, split at the middle of the group.
+async function compare(P, q) {
+  const { c } = P, ms = q.pair.map(id => METRIC[id]), scoring = q.scoring || "half", post = q.post ? 1 : 0;
+  if (q.when && q.when.season == null) throw new Stop("A 2x2 works one season at a time. Which year?", false);
+  if (q.team) throw new Stop("A 2x2 needs the whole league to compare against, so leave the team out.", false);
+  if (q.top) throw new Stop("A 2x2 shows everyone who qualifies, so leave out the number.", false);
+  const season = checkSeason(c, q.when?.season ?? latest(c, ...ms)), kinds = new Set(ms.map(family));
+  for (const m of ms) { checkGap(c, m, season, season); checkLate(c, m, season, season); }
+  const weeks = c.meta.weeks[post ? "POST" : "REG"][season] || 0, share = Math.min(1, weeks / 17), rows = [], notes = [];
+  const teams = q.byTeam || kinds.has("team") || (!q.pos && kinds.has("QB") && (kinds.has("RB") || kinds.has("WR/TE")));
+  let who = "teams", floor = 0, unit = "";
+  if (teams) {
+    if (q.pos) throw new Stop(`${plural(ms.find(m => m.squad) || ms[0])} are kept for teams, so leave the position out.`, false);
+    const t = await load("teams.json");
+    for (const m of ms) if (m.fantasy || !m.cols.every(x => t.stats[x])) throw new Stop(`We don't have ${m.name} for teams here.`);
+    t.team.forEach((code, i) => { if (t.s[i] !== season || t.post[i] !== post) return; const [x, y] = ms.map(m => m.value(m.cols.map((k, n) => t.stats[k][i] ?? (m.blank && !n ? null : 0)))); if (x != null && y != null) rows.push({ team: code, games: t.g[i], x: round(x), y: round(y) }); });
+  } else {
+    const known = [...kinds].filter(k => k !== "fantasy" && k !== "other"), key = q.pos || (kinds.has("both") || (kinds.has("RB") && kinds.has("WR/TE")) ? "RB" : known.length === 1 ? known[0] : "");
+    if (!key) throw new Stop("For which position? Quarterbacks, running backs, receivers or tight ends?", false);
+    let spots, need, min; [who, spots, need, min] = GROUPS[key] || [PLURAL[key] || key, [key], "tackles", 20];
+    if (need === "targets" && inGap(c.meta.gaps.targets, season)) [need, min] = ["receptions", 30];
+    floor = Math.max(1, Math.ceil(min * share)); unit = need === "receptions" ? "catches" : need;
+    const vs = await Promise.all(ms.map(m => values(c, m, scoring))), vol = await values(c, METRIC[need], scoring), side = m => Math.max(1, Math.ceil(Math.min(30, m.minimum) * share)), half = Math.max(1, Math.floor(weeks / 2));
+    const extra = ms.map((m, i) => m.volume != null && m.cols[m.volume] !== need ? [vs[i].volume, UNITS[m.cols[m.volume]], side(m)] : null).filter(Boolean);
+    for (let r = 0; r < c.p.length; r++) {
+      if (c.s[r] !== season || c.post[r] !== post || !spots.some(p => fitsPosition(c, r, p)) || !(vol.at(r) >= floor) || extra.some(([v, , need]) => v[r] < need) || (q.pair.includes("fantasy_ppg") && c.g[r] < half)) continue;
+      const x = vs[0].at(r), y = vs[1].at(r); if (x == null || y == null) continue;
+      rows.push({ player: c.players[c.p[r]], team: c.teams[c.team[r]] || "", games: c.g[r], x: round(x), y: round(y) });
+    }
+    for (const say of new Set(extra.map(([, u, n]) => ` and ${n} ${u}`))) unit += say;
+  }
+  // Hundreds of defenders have half a sack; the chart is about the ones who stand out.
+  const place = k => { const s = rows.map(r => r[k]).sort((a, b) => a - b); return r => s.indexOf(r[k]) / (s.length - 1 || 1); };
+  const crowd = rows.length > 100 && unit.startsWith("tackles");
+  if (crowd) { const x = place("x"), y = place("y"), at = new Map(rows.map(r => [r, x(r) + y(r)])); rows.sort((a, b) => at.get(b) - at.get(a) || (a.player < b.player ? -1 : 1)); rows.length = 100; }
+  if (rows.length < 4) throw new Stop(`Not enough ${who} qualify yet to split them four ways.`, false);
+  const names = ms.map(m => SHORT_NAME[m.id] || (m.fantasy ? `${SCORING[scoring]} ${m.name}` : m.name)), mid = [middle(rows.map(r => r.x)), middle(rows.map(r => r.y))];
+  const px = place("x"), py = place("y");
+  const called = r => `**${r.player || teamName(r.team).replace(/^the /, "")}**`, order = f => [...rows].sort((a, b) => f(b) - f(a) || ((a.player || a.team) < (b.player || b.team) ? -1 : 1));
+  const both = order(r => px(r) + py(r)), top = both.filter(r => r.x >= mid[0] && r.y >= mid[1]).slice(0, 3), a = order(r => px(r) - py(r))[0], b = order(r => py(r) - px(r))[0];
+  const when = inSeason(c, season), The = teams ? "The " : "", out = [`${top.length ? `${The}${join(top.map(called))} ${ms.some(m => m.low || /^(?:turnovers|interceptions_thrown|sacks_taken|time_to_throw)$/.test(m.id)) ? `${top.length > 1 ? "are" : "is"} high in` : `${top.length > 1 ? "stand" : "stands"} out for`} both ${names[0]} and ${names[1]}` : `Nobody is in the top half for both ${names[0]} and ${names[1]}`} ${when}${post ? ", playoffs only" : ""}.`];
+  if (a.x >= mid[0] && a.y < mid[1] && b.y >= mid[1] && b.x < mid[0]) out.push(`${The}${called(a)} ${teams ? "have" : "has"} the biggest gap the other way: high ${names[0]}, low ${names[1]}. ${teams ? "The " : ""}${called(b)} ${teams ? "are" : "is"} the reverse.`);
+  if (!teams) out.push(crowd ? `That's the top 100 ${who} in the two stats combined.` : `That's ${rows.length} ${who} with at least ${floor} ${unit}.`);
+  if (q.perThrow) notes.push("Air yards here are per attempt, so throwing more often doesn't help. They count every throw, complete or not.");
+  else if (ms.some(m => m.id === "receiving_air_yards")) notes.push("Air yards are how far a pass travels past the line of scrimmage, caught or not.");
+  if (ms.some(m => /^deep/.test(m.id))) notes.push("A deep throw travels 20 or more yards past the line.");
+  if (ms.some(m => /^long_run/.test(m.id))) notes.push("A long run gains 10 or more.");
+  if (!q.when && season < c.meta.season) notes.push(notYet(c, ...ms));
+  // Two explanations can share a sentence; "lower is better" is unclear beside two stats.
+  notes.push(...new Set(ms.flatMap(m => (EXPLAIN[m.id] || "").match(/[^.]+\.(?= |$)/g) || []).map(x => x.trim()).filter(x => x !== "Lower is better.")));
+  const axis = i => ({ col: ms[i].id, name: names[i], percent: !!ms[i].pct, rate: !!ms[i].rate || ms[i].id === "fantasy_ppg", middle: mid[i] });
+  return { step: `Comparing ${names[0]} and ${names[1]}`, rows: both.map(({ x, y, ...r }) => ({ ...r, [ms[0].id]: x, [ms[1].id]: y })), grid: { x: axis(0), y: axis(1), who, season }, table: true,
+    assumed: [`${names[0]} and ${names[1]}`, who, ...(floor ? [`at least ${floor} ${unit}`] : []), post ? "playoffs" : "regular season", when.replace(/^in /, "")], text: [...out, notes.join(" ")].filter(Boolean).join("\n\n") };
 }
 const teamName = code => "the " + TEAMS[code][1];
 
@@ -372,6 +613,7 @@ async function streak(P, q) {
   const assumed = [`at least ${need} ${label} in every game`, "all in one season, skipping byes and missed games", "regular season", one ?? `${from} to ${to}`, `stats through ${DATE(c.meta.through)}`];
   const seasons = function* () { let at = 0; for (let k = 0; k < w.p.length; k++) { const start = at; at += w.n[k]; if (w.s[k] >= from && w.s[k] <= to && (!q.pos || w.pos[k] === q.pos) && (only == null || w.p[k] === only)) yield [k, start, at]; } };
   const span = r => r.first === r.last ? `${r.season} week ${r.first}` : `${r.season} weeks ${r.first}–${r.last}`;
+  const chart = (k, first, last) => { let a = 0; for (let i = 0; i < k; i++) a += w.n[i]; return { player: c.players[w.p[k]], season: w.s[k], label, target: q.need, first, last, weeks: Array.from({ length: w.n[k] }, (_, i) => [w.week[a + i], round(v[a + i], 1)]) }; };
   const whose = only != null ? c.players[only] : "anyone";
   if (only != null) assumed.unshift(whose);
 
@@ -380,14 +622,14 @@ async function streak(P, q) {
     for (const [k, a, b] of seasons()) for (let i = a; i < b;) {
       if (v[i] < q.need) { i++; continue; }
       let j = i, total = 0; while (j < b && v[j] >= q.need) total += v[j++];
-      rows.push({ player: c.players[w.p[k]], pos: w.pos[k], season: w.s[k], first: w.week[i], last: w.week[j - 1], value: j - i, average: round(total / (j - i), 1) }); i = j;
+      rows.push({ k, player: c.players[w.p[k]], pos: w.pos[k], season: w.s[k], first: w.week[i], last: w.week[j - 1], value: j - i, average: round(total / (j - i), 1) }); i = j;
     }
     rows.sort((x, y) => y.value - x.value || y.season * 100 + y.last - x.season * 100 - x.last || (x.player < y.player ? -1 : 1));
     let rank = 0; rows.forEach((r, i) => { if (!i || r.value !== rows[i - 1].value) rank = i + 1; r.rank = rank; });
     const list = rows.filter(r => r.rank <= 10), first = list.filter(r => r.rank === 1);
     if (!list.length) throw new Stop(`Nobody has had a game with ${need} ${label}.`, false);
     const held = first.length > 4 ? `${first.length} players share` : `${join(first.map(r => `**${r.player}** (${r.season})`))} ${first.length > 1 ? "share" : "had"}`;
-    return { step: "Searching game logs for streaks", rows: list, assumed, text: [`${held} the longest streak with ${goal}: **${first[0].value} straight games**.`,
+    return { step: "Searching game logs for streaks", rows: list, games: chart(first[0].k, first[0].first, first[0].last), assumed, text: [`${held} the longest streak with ${goal}: **${first[0].value} straight games**.`,
       md(["Rank", "Player", "When", "Average", "Games in a row"], list.slice(0, 15).map(r => [r.rank, r.player, span(r), fmt(r.average), r.value])), "Streaks don't carry over between seasons. Byes and missed games don't end one."].join("\n\n") };
   }
   const find = test => {
@@ -397,7 +639,7 @@ async function streak(P, q) {
       let low = Infinity, total = 0; for (let j = i - q.games + 1; j <= i; j++) { low = Math.min(low, v[j]); total += v[j]; }
       if (test(low, total / q.games) < q.need) continue;
       if (key > best) { best = key; hits = []; }
-      hits.push({ player: c.players[w.p[k]], pos: w.pos[k], season: w.s[k], first: w.week[i - q.games + 1], last: w.week[i], lowest: round(low, 1), average: round(total / q.games, 1), games: [...v.slice(i - q.games + 1, i + 1)] });
+      hits.push({ k, player: c.players[w.p[k]], pos: w.pos[k], season: w.s[k], first: w.week[i - q.games + 1], last: w.week[i], lowest: round(low, 1), average: round(total / q.games, 1), games: [...v.slice(i - q.games + 1, i + 1)] });
     }
     return hits.sort((x, y) => y.average - x.average || (x.player < y.player ? -1 : 1));
   };
@@ -413,7 +655,7 @@ async function streak(P, q) {
   const extra = avg.filter(x => !rows.some(r => r.player === x.player && r.season === x.season && r.last === x.last));
   if (extra.length) out.push(`If an *average* of ${need} over ${q.games} games is good enough, ${rows.length && extra[0].season === rows[0].season && extra[0].last === rows[0].last ? "add" : `it last happened in week ${extra[0].last} of ${extra[0].season}:`} ${join([...extra.slice(0, 5).map(x => `${x.player} (${fmt(x.average)})`), ...(extra.length > 5 ? [`${extra.length - 5} more`] : [])])}.`);
   if (q.assumedPoints) out.push("That's fantasy points. For yards or catches, say so in your question.");
-  return { step: "Searching game logs for streaks", text: out.join("\n\n"), rows, extra, assumed };
+  return { step: "Searching game logs for streaks", text: out.join("\n\n"), rows, games: rows.length ? chart(rows[0].k, rows[0].first, rows[0].last) : undefined, extra, assumed };
 }
 
 // Never guess between two players with the same name: ask.
@@ -428,6 +670,33 @@ async function person(P, q) {
   const about = p => { const r = P.rows[p], teams = [...new Set(r.flatMap(x => (c.teams[c.team[x]] || "").split("/")))].filter(Boolean); return { p, g: r.reduce((n, x) => n + c.g[x], 0), text: `${c.players[p]} (${posOf(c, r.at(-1))}, ${teams.slice(-3).join("/")}, ${c.s[r[0]]}–${c.s[r.at(-1)]})` }; };
   const list = who.map(about).sort((a, b) => b.g - a.g);
   throw new Stop(`Which ${q.surname || c.players[list[0].p]}?\n\n${list.slice(0, 8).map(x => "- " + x.text).join("\n")}\n\nAdd ${q.surname ? "a first name, " : ""}a team, a position or a year.`, false);
+}
+
+const WEEKLY = { QB: ["passing_yards", "passing_tds", "rushing_yards", "rushing_tds", "points"], RB: ["rushing_yards", "rushing_tds", "receptions", "receiving_yards", "points"], WR: ["receptions", "receiving_yards", "receiving_tds", "points"] };
+WEEKLY.TE = WEEKLY.WR;
+
+// One player's season, a row for every game.
+async function weekly(P, q) {
+  const { c } = P;
+  if (q.several) throw new Stop("One player at a time here, please.");
+  if (q.post) throw new Stop("Game by game is regular season only here.");
+  if (q.when && q.when.season == null) throw new Stop("Game by game works one season at a time. Which year?", false);
+  if (q.when) checkSeason(c, q.when.season);
+  const p = await person(P, { ...q, fantasy: true }), w = await load("weeks.json"), name = c.players[p], runs = []; let start = 0;
+  w.p.forEach((x, k) => { if (x === p) runs.push({ s: w.s[k], pos: w.pos[k], a: start, b: start + w.n[k] }); start += w.n[k]; });
+  if (!runs.length) throw new Stop("We only have game-by-game numbers for quarterbacks, running backs, receivers and tight ends here.");
+  const run = q.when ? runs.find(r => r.s === q.when.season) : runs.at(-1);
+  if (!run) throw new Stop(`${name} has no games in ${q.when.season}. We have ${runs[0].s} through ${runs.at(-1).s}.`, false);
+  const scoring = q.scoring || "half", all = ["passing_yards", "passing_tds", "rushing_yards", "rushing_tds", "receptions", "receiving_yards", "receiving_tds", "points"];
+  const want = { fantasy_points: "points", total_touchdowns: run.pos === "QB" ? "passing_tds" : "" }[q.metric] ?? q.metric;
+  if (q.metric && !all.includes(want)) throw new Stop("Game by game, we only have yards, catches, fantasy points, and passing, rushing or receiving touchdowns here.");
+  const ids = q.metric ? [want] : q.fantasy ? ["points"] : WEEKLY[run.pos], v = await Promise.all(ids.map(id => column(`week/${id === "points" ? `points_${scoring}` : id}.json`, w.week.length, 0)));
+  const rows = []; for (let i = run.a; i < run.b; i++) rows.push({ week: w.week[i], ...Object.fromEntries(ids.map((id, k) => [id, round(v[k][i], 2)])) });
+  const main = q.metric || q.fantasy ? ids[0] : ids.find(id => /yards/.test(id)), label = main === "points" ? `${SCORING[scoring]} points` : METRIC[main].name, total = round(rows.reduce((n, r) => n + r[main], 0), 2), best = rows.reduce((a, r) => r[main] > a[main] ? r : a);
+  const now = run.s === c.meta.season && !c.meta.done, out = [`**${name}** ${now ? "has" : "had"} **${fmt(total)}** ${label} in ${rows.length} ${rows.length === 1 ? "game" : "games"} ${inSeason(c, run.s)}.${best[main] > 0 && rows.length > 1 ? ` The biggest game was ${fmt(best[main])} in week ${best.week}.` : ""}`,
+    md(["Week", ...ids.map(id => id === "points" ? "Fantasy pts" : SHORT[id])], rows.map(r => [r.week, ...ids.map(id => fmt(r[id]))]))];
+  if (ids.includes("points") && main !== "points") out.push(`Fantasy points are ${SCORING[scoring]}.`);
+  return { step: `Looking up ${name}`, rows, total, assumed: [name, `${run.s} regular season`, "byes and missed games aren't listed"], text: out.join("\n\n") };
 }
 
 const LINES = {
@@ -458,12 +727,12 @@ async function player(P, q) {
   if (m) {
     const v = await values(c, m, scoring), label = m.fantasy ? `${SCORING[scoring]} ${m.name}` : m.name;
     if (m.fantasy && v.at(all.at(-1)) == null && all.every(r => v.at(r) == null)) throw new Stop("We only have fantasy points for quarterbacks, running backs, receivers and tight ends.", false);
-    const gap = wants != null ? checkGap(c, m, wants, wants) : checkGap(c, m, c.s[range[0]], c.s[range.at(-1)]), held = range.filter(r => !inGap(gap, c.s[r]));
-    if (!held.length) throw new Stop(`${plural(m)} ${gapSays(c, gap)}, so there's nothing for ${name} then.`, false);
+    const gap = wants != null ? checkGap(c, m, wants, wants) : checkGap(c, m, c.s[range[0]], c.s[range.at(-1)]), held = range.filter(r => !inGap(gap, c.s[r]) && (!m.blank || v.at(r) != null));
+    if (!held.length) throw new Stop(gap ? `${plural(m)} ${gapSays(c, gap)}, so there's nothing for ${name} then.` : `We don't have ${m.name} for ${name}${wants != null ? ` in ${wants}` : ""}.`, false);
     const rows = held.map(r => ({ season: c.s[r], team: c.teams[c.team[r]] || "", games: c.g[r], value: round(v.at(r)) })), total = m.rate || m.max || m.id === "fantasy_ppg" ? null : round(rows.reduce((n, r) => n + (r.value || 0), 0));
     const last = pick != null ? pick : held.at(-1), lastValue = round(v.at(last)), now = c.s[last] === c.meta.season && !c.meta.done;
     const rest = total == null ? "" : `**${fmt(total)}** in ${rows.reduce((n, r) => n + r.games, 0)}${po} games from ${rows[0].season} through ${rows.at(-1).season}`;
-    const unit = m.max ? `a ${m.name} of **${fmt(lastValue)}** yards` : m.rate ? `${/^[aeiou]/.test(m.name) ? "an" : "a"} ${m.name} of **${fmt(lastValue, m)}**`.replace("a yards", "**").replace(/\*\*\s*per (\w+) of \*\*([\d.]+)\*\*/, "**$2** yards per $1") : `**${fmt(lastValue)}** ${label}`;
+    const unit = m.max ? `a ${m.name} of **${fmt(lastValue)}** yards` : m.rate ? /^(?:rushing )?yards|^targets/.test(m.name) ? `**${fmt(lastValue, m)}** ${m.name}` : `${/^[aeiou]/i.test(m.name) ? "an" : "a"} ${m.name} of **${fmt(lastValue, m)}${m.unit || ""}**` : `**${fmt(lastValue)}** ${label}`;
     const lead = wants != null || total == null ? `**${name}** ${now ? "has" : "had"} ${unit} in ${c.g[last]}${po} games ${inSeason(c, c.s[last])}.` : `**${name}** has ${rest.replace("** in", `** ${label} in`)}.${now ? ` ${fmt(lastValue)} of those came this season, through week ${c.meta.week}.` : ""}`;
     const notes = []; if (gap) notes.push(`${plural(m)} ${gapSays(c, gap)}.`); else if (c.s[all[0]] === c.meta.first && wants == null) notes.push(`Our stats start in ${c.meta.first}, so any earlier seasons are missing.`);
     if (m.id !== q.metric) notes.push(`That's ${m.name}, since we're talking about a quarterback.`);
@@ -498,7 +767,7 @@ async function player(P, q) {
   return { step: `Looking up ${name}`, rows: shown.map(r => ({ season: c.s[r], team: c.teams[c.team[r]] || "", games: c.g[r], ...Object.fromEntries(ms.map((x, i) => [x.id, round(vs[i].at(r))])) })), finish: fp, assumed, text: out.join("\n\n") };
 }
 
-const CAN = "Try a league leader, a player's stats, a fantasy finish or a streak.";
+const CAN = "Try a league leader, a player's stats, a fantasy finish, a streak or a 2x2 of two stats.";
 async function answer(question, before = []) {
   const P = await index();
   let q = null, prev = null;
@@ -515,14 +784,19 @@ async function answer(question, before = []) {
   }
   if (q.odd) throw new Stop(`Sorry, we can't look up ${q.odd === true ? "that mix of stats" : `that stat ${q.odd}`} here.\n\n${CAN}`);
   if (q.games || q.longest) return streak(P, q);
-  if (q.who) return player(P, q);
+  if (q.pair) return compare(P, q);
+  if (q.grid) throw new Stop('Which two stats? Try "air yards and fantasy points" or "deep throw rate and long run rate".', false);
+  if (METRIC[q.metric]?.squad && (q.who || q.pos)) throw new Stop(`${plural(METRIC[q.metric])} are kept for teams, not players.`, false);
+  if (q.weekly && !q.who) throw new Stop("Whose games? Add a player's full name.", false);
+  if (q.who) return q.weekly ? weekly(P, q) : player(P, q);
+  if (q.byTeam && q.metric) return teamLeaders(P, q);
   if (q.howMany) throw new Stop(`Whose? Add a player's full name. We don't have team totals here.\n\n${CAN}`);
   if (q.rank || (q.pos && !q.metric && q.fantasy)) return finish(P, q);
   if (q.metric) return leaders(P, q);
   throw new Stop(`Which stat? Try "passing yards", "sacks" or "fantasy points".`);
 }
 
-const TRIES = ["Who leads the league in sacks this year?", "Who finished as the RB18 in 2020?", "When did someone last score 18 fantasy points in 4 straight games?", "Who has the most rushing yards since 1999?"];
+const TRIES = ["Who leads the league in sacks this year?", "Who finished as the RB18 in 2020?", "When did someone last score 18 fantasy points in 4 straight games?", "Who has the most rushing yards since 1999?", "Compare deep throw rate and long run rate"];
 return {
   tries: TRIES, load, answer,
   from(reader) { read = reader; kept.clear(); people = null; },  // for the tests
@@ -536,8 +810,8 @@ return {
       }
       const a = await answer(question, before);
       yield { type: "step", text: a.step };
-      const keys = Object.keys(a.rows[0] || {}).filter(k => k !== "p" && k !== "years" && k !== "games" || (k === "games" && typeof a.rows[0].games === "number"));
-      yield { type: "data", columns: keys, rows: a.rows.map(r => keys.map(k => (r[k] == null ? "NULL" : String(r[k])))), how: true, assumed: a.assumed.map((x, i) => i ? x : String(x)[0].toUpperCase() + String(x).slice(1)).join(", ") + ".", sql: "", truncated: false };
+      const keys = Object.keys(a.rows[0] || {}).filter(k => k !== "p" && k !== "k" && k !== "years" && k !== "games" || (k === "games" && typeof a.rows[0].games === "number"));
+      yield { type: "data", columns: keys, rows: a.rows.map(r => keys.map(k => (r[k] == null ? "NULL" : String(r[k])))), how: !a.table, assumed: a.assumed.map((x, i) => i ? x : String(x)[0].toUpperCase() + String(x).slice(1)).join(", ") + ".", sql: "", truncated: false, games: a.games, grid: a.grid };
       yield { type: "done", text: a.text };
     } catch (e) {
       if (e instanceof Stop) { if (e.offer) yield { type: "offer" }; yield { type: "done", text: e.message }; }

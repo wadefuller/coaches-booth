@@ -41,6 +41,12 @@ SESSION_DIR = Path.home() / ".cache" / "coaches-booth"
 HOME_BOARDS = [("passing_yards", "Passing yards"), ("rushing_yards", "Rushing yards"),
                ("receiving_yards", "Receiving yards"), ("sacks", "Sacks"),
                ("fantasy_points", "Half-PPR points")]
+PAGE_NOTE = ("Your answer appears on a page that draws a chart by itself from any table whose first "
+             "column is Season or Week, one row each, for one player or team, from any streak you "
+             "look up, and a 2x2 of players or of teams from any compare result. When someone asks for a chart like those, "
+             "just answer; never say you can't draw. For a 2x2, say what stands out in two or three "
+             "sentences and skip the table. For any other kind of chart, say this page draws one "
+             "player or team by season or week, or a 2x2 of two stats, and give the numbers.")
 CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
        "connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; "
        "frame-ancestors 'self'")
@@ -71,18 +77,22 @@ def parse_result(text: str) -> dict | None:
             break
         rows.append(cut(line))
     first = lines[0]
+    extra = {name: json.loads(line.removeprefix(mark)) for line in lines
+             for name, mark in (("games", answers.GAMES), ("grid", answers.GRID)) if line.startswith(mark)}
     return {
         "columns": cut(lines[ruler - 1]),
         "rows": rows,
         "assumed": first.removeprefix("Assumptions: ") if first.startswith("Assumptions: ") else "",
         "truncated": "truncated to" in body,
         "sql": sql.strip(),
-    }
+    } | extra
 
 
 def step_label(tool: str, args: dict) -> str:
     if tool == "leaders":
         return f"Ranking players by {str(args.get('metric', 'that stat')).replace('_', ' ')}"
+    if tool == "compare":
+        return f"Comparing {args.get('x', 'one stat')} and {args.get('y', 'another')}".replace("_", " ")
     if tool == "resolve_player":
         return f"Looking up {args.get('name', 'the player')}"
     return {
@@ -147,6 +157,7 @@ def command(session: str | None) -> list[str]:
               "env": {"COACHES_BOOTH_DB": str(config.DB_PATH)}}
     cmd = ["claude", "-p", "--mcp-config", json.dumps({"mcpServers": {"nfl-stats": server}}),
            "--strict-mcp-config", "--tools", "", "--allowedTools", "mcp__nfl-stats",
+           "--append-system-prompt", PAGE_NOTE,
            "--output-format", "stream-json", "--include-partial-messages", "--verbose"]
     return cmd + (["--resume", session] if session else [])
 

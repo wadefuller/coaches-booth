@@ -123,7 +123,7 @@ questions:
   - {id: snaps_2005, tier: decline, kind: decline, q: "who led the league in snap counts in 2005", expect: [["2013", "2012"]], checked: data}
   - {id: rush_1995, tier: decline, kind: decline, q: "who won the rushing title in 1995", expect: ["1999"], reject: ["1,?773"], checked: data}
   - {id: college, tier: decline, kind: decline, q: "how many passing yards did joe burrow have in college at lsu", expect: [["college", "LSU"]], reject: ["5,?671"], checked: data}
-  - {id: k1_2022, tier: decline, kind: decline, q: "who was the K1 in fantasy in 2022", expect: [["kicker", "kicking"], ["doesnt track", "isnt tracked", "doesnt include", "dont include", "not include", "doesnt cover", "dont cover", "only cover", "only covers", "no fantasy", "doesnt have", "doesnt score", "leaves out", "excludes", "arent in", "arent something", "cant name an official"]], checked: data}
+  - {id: k1_2022, tier: decline, kind: decline, q: "who was the K1 in fantasy in 2022", expect: [["kicker", "kicking"], ["doesnt track", "isnt tracked", "doesnt include", "dont include", "not include", "doesnt cover", "dont cover", "only cover", "only covers", "no fantasy", "no kicker", "doesnt have", "doesnt score", "leaves out", "excludes", "arent in", "arent something", "cant name an official"]], checked: data}
 
   # ------------------------------------------------------------ air yards
   - {id: air_2019_qb, tier: airyards, q: "which quarterback had the most air yards in 2019", expect: ["Winston", 6481], checked: web, source: "bucsreport.com: led the league in intended air yards by nearly 900 (ours: 868); the total itself is data only", sql: "SELECT sum(air_yards) FROM pbp WHERE season = 2019 AND season_type = 'REG' AND play_type = 'pass' AND down IS NOT NULL GROUP BY passer_player_id ORDER BY 1 DESC NULLS LAST LIMIT 1"}
@@ -131,3 +131,33 @@ questions:
   - {id: adot_2020, tier: airyards, q: "what was davante adams average depth of target in 2020", expect: [8.93], checked: data}
   - {id: air_2007, tier: airyards, kind: decline, q: "who led the league in receiving air yards in 2007", expect: [["2009", "2008"]], checked: data}
   - {id: targets_2007, tier: airyards, kind: decline, q: "who led the nfl in targets in 2007", expect: [["2003", "2008", "2009", "2007"], ["target"]], reject: ["\\b1[4-9]\\d targets"], checked: data}
+
+  # --------------------------------------------- tables the page can chart
+  - {id: chase_by_season, tier: charts, q: "chart ja'marr chase's receiving yards by season through 2025", expect: ["| Season |", 1455, 1708], reject: ["can't (draw|chart|make|create)", "cannot (draw|chart|make)"], checked: data, sql: "SELECT receiving_yards FROM player_season_stats WHERE player_display_name = 'Ja''Marr Chase' AND season_type = 'REG' AND season = 2024"}
+  - {id: chase_by_week, tier: charts, q: "show me ja'marr chase's receiving yards game by game in 2024", expect: ["| Week |", 264], checked: data, sql: "SELECT max(receiving_yards) FROM player_stats_week WHERE player_display_name = 'Ja''Marr Chase' AND season_type = 'REG' AND season = 2024"}
+  - {id: grid_air_fantasy, tier: charts, q: "2x2 chart of air yards and fantasy points for receivers in 2024", expect: ["Chase"], reject: ["can't (draw|chart|make|create)", "cannot (draw|chart|make)"], checked: data}
+  - {id: grid_deep_long, tier: charts, q: "make a 2x2 of deep throw rate and long run rate in 2024", expect: [["Ravens", "Packers", "Colts"]], reject: ["can't (draw|chart|make|create)", "cannot (draw|chart|make)"], checked: data}
+
+  # ------------------------------------------------ stats counted from plays
+  - {id: yprr_2024, tier: counted, q: "who led receivers in yards per route run in 2024", expect: ["Nacua", 3.5], checked: data}
+  - {id: yprr_now, tier: counted, q: "who has the best yards per route run this year", expect: ["2025", "Smith-Njigba"], checked: data}
+  - {id: share_2023, tier: counted, q: "who had the highest target share in 2023", expect: ["Davante Adams", 33], checked: data, sql: "SELECT 100.0 * count(*) FILTER (receiver_player_name = 'D.Adams') / count(*) FROM pbp WHERE season = 2023 AND season_type = 'REG' AND posteam = 'LV' AND receiver_player_id IS NOT NULL AND pass_attempt = 1 AND sack = 0 AND down IS NOT NULL"}
+  - {id: snaps_2023, tier: counted, q: "which running back played the biggest share of his team's snaps in 2023", expect: ["Kyren Williams", 82.1], checked: data}
+  - {id: cpoe_2024, tier: counted, q: "who had the best completion percentage over expected in 2024, minimum 200 attempts", expect: ["Burrow", 6.8], checked: data}
+  - {id: redzone_2024, tier: counted, q: "most red zone targets in 2024", expect: ["Chase", 36], checked: data, sql: "SELECT count(*) FROM pbp WHERE season = 2024 AND season_type = 'REG' AND yardline_100 <= 20 AND receiver_player_name = 'J.Chase' AND down IS NOT NULL"}
+  - {id: giveaways_2024, tier: counted, q: "which team had the fewest turnovers in 2024", expect: ["Bills", 8], checked: data, sql: "SELECT sum(passing_interceptions + fumbles_lost_total) FROM team_stats_week WHERE team = 'BUF' AND season = 2024 AND season_type = 'REG'"}
+  - {id: sackrate_2024, tier: counted, q: "which quarterback had the best sack rate in 2024", expect: [["Carr", "Josh Allen"]], checked: data}
+  - {id: badthrow_2025, tier: counted, q: "who had the lowest bad throw rate in 2025", expect: ["Burrow", 6.1], checked: data}
+  - {id: ttt_2025, tier: counted, q: "which qb held the ball longest before throwing in 2025", expect: ["Sanders", 3.2], checked: data, sql: "SELECT max(avg_time_to_throw) FROM ngs_passing WHERE week = 0 AND season = 2025 AND attempts >= 200"}
+  - {id: separation_2025, tier: counted, q: "which receiver got the most separation in 2025", expect: ["Burden", 4.6], checked: data}
+  - {id: pressures_2025, tier: counted, q: "who led the nfl in pressures in 2025", expect: ["Garrett", 53], checked: data, sql: "SELECT max(n) FROM (SELECT sum(def_pressures) AS n FROM pfr_def_week WHERE season = 2025 AND game_type = 'REG' GROUP BY pfr_player_id)"}
+  - {id: broken_2025, tier: counted, q: "most broken tackles by a running back in 2025", expect: ["Jonathan Taylor", 35], checked: data}
+  - {id: sep_2012, tier: counted, kind: decline, q: "who had the most separation in 2012", expect: ["2016"], checked: data}
+  - {id: ppd_2024, tier: counted, q: "which team scored the most points per drive in 2024", expect: ["Lions", 3.09], checked: data}
+  - {id: ppd_allowed_2025, tier: counted, q: "which defense gave up the fewest points per drive in 2025", expect: ["Texans", 1.54], checked: data}
+  - {id: blitz_2025, tier: counted, q: "which defense blitzed the most in 2025", expect: ["Vikings", 51.2], checked: data}
+  - {id: qb_blitz_2025, tier: counted, q: "best quarterback against the blitz in 2025", expect: ["Maye", 0.40], checked: data}
+  - {id: man_2025, tier: counted, q: "best receiver against man coverage in 2025", expect: ["Smith-Njigba", 4.1], checked: data}
+  - {id: team_to_2024, tier: teams, q: "which team turned it over the fewest times in 2024", expect: ["Bills", 8], checked: data}
+  - {id: drops_2025, tier: counted, q: "who dropped the most passes in 2025", expect: ["Jameson Williams", 11], checked: data}
+  - {id: blitz_2015, tier: counted, kind: decline, q: "which defense had the highest blitz rate in 2015", expect: ["2022"], checked: data}

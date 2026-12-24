@@ -57,6 +57,7 @@ NOTABLE_WIDE = {
            "something it lacks; call describe_table('pbp') first.",
     "player_stats_week": "Raw weekly stat lines. Prefer player_season_stats or "
                          "player_game_log.",
+    "season_counts": "Building block. Its results are columns of the season stats views.",
     "team_stats_week": "Raw weekly team stat lines. Prefer team_season_stats.",
     "ftn_charting": "Play-level charting 2022+: play action, motion, screens, "
                     "blitzers, RPO.",
@@ -88,7 +89,7 @@ def _relation_catalog(con: duckdb.DuckDBPyConnection) -> str:
 
 
 def _core_columns(con: duckdb.DuckDBPyConnection) -> str:
-    blocks = []
+    blocks, first = [], None
     for rel in CORE_RELATIONS:
         cols = [
             r[0]
@@ -103,7 +104,18 @@ def _core_columns(con: duckdb.DuckDBPyConnection) -> str:
         if not cols:
             log.warning("core relation %s not found", rel)
             continue
-        blocks.append(f"**`{rel}`** ({len(cols)} cols)\n{', '.join(cols)}")
+        listed = ", ".join(cols)
+        if first and len(set(cols) & set(first[1])) > 100:
+            # The season, game and team views repeat a hundred stats; say so once.
+            gone = [c for c in first[1] if c not in cols]
+            if len(gone) > 30:  # season-only counts; the metrics table names them
+                kept = [c for c in gone if c in ("games", "teams", "player_id", "position")]
+                gone = [*kept, f"the season-only stats {gone[len(kept)]} through {gone[-1]}"]
+            listed = (f"every column of `{first[0]}`"
+                      + (f" except {', '.join(gone)}" if gone else "")
+                      + f"; plus {', '.join(c for c in cols if c not in first[1])}")
+        first = first or (rel, cols)
+        blocks.append(f"**`{rel}`** ({len(cols)} cols)\n{listed}")
     return "\n\n".join(blocks)
 
 
@@ -123,7 +135,8 @@ Write like a friend who knows football answering a text, not like a report.
 everyone there. Then add the one \
 or two things a fan would ask next, and stop. A comparison can take two or three \
 short paragraphs. Don't restate the answer at the end.
-- Tables only for a list or a side-by-side, 5 rows unless asked for more.
+- Tables only for a list or a side-by-side, 5 rows unless asked for more. \
+By season or by game: every row, oldest first, Season or Week as the first column.
 - End with one plain sentence on how it was counted: "Half-PPR, regular season, \
 through week 15."
 - Team names (Bengals, not CIN) and everyday words. Explain a stat like EPA.

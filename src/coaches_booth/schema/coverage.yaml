@@ -1,0 +1,115 @@
+# Every column in the source tables, and what became of it. First match wins, and
+# * matches anything. `coaches-booth coverage` prints the tally; a column nflverse
+# adds later shows up as "not looked at yet", and every build warns about it.
+#
+#   metric  a named metric is made from it
+#   ready   a column of the views Claude asks first
+#   ask     Claude can answer from it, but has to find it in the source table
+#   idea    worth naming, not built yet
+#   skip    an ID, a duplicate, or not a stat
+
+everywhere:
+  - skip: ["*_id", "*_name", "*_url", "*_jersey_number", jersey_number, headshot, season, week, season_type, game_type, team, "*_team", position, "pos_*", gsis, pfr, pff, espn, ftn]
+    why: says who or when, not how much
+
+tables:
+  player_stats_week: &stats
+    - metric: [def_sacks, sacks_suffered, "def_tackle*_solo", def_tackles_with_assist, def_tackle_assists, def_interceptions, fantasy_points, fantasy_points_ppr, rushing_tds, receiving_tds, special_teams_tds, def_tds, fumble_recovery_tds, rushing_yards, receiving_yards, carries, passing_yards, attempts, completions, receiving_air_yards, passing_air_yards, targets, receptions, passing_interceptions, rushing_10, def_fumbles_forced, fg_long, fg_made, target_share, passing_cpoe, fumbles_lost_total, fumble_recovery_opp]
+    - ready: ["passing_*", "rushing_*", "receiving_*", "sack_*", "def_*", "fg_*", "pat_*", "gwfg_*", "pt_*", "punt_*", "kickoff_*", "fumble*", "penalt*", racr, pacr, wopr, air_yards_share, misc_yards, timeouts]
+    - skip: [position_group]
+      why: says who, not how much
+  team_stats_week: *stats
+  schedules:
+    - ready: [away_score, home_score, location, result, total, overtime, "*_rest", "*_moneyline", spread_line, total_line, div_game, roof, surface, temp, wind, "*_coach", referee, stadium, weekday, gametime, gameday]
+    - ask: ["*_odds"]
+  snap_counts:
+    - metric: [offense_snaps]
+    - ask: [offense_pct, "defense_*", "st_*"]
+    - skip: [player, opponent]
+      why: says who, not how much
+  participation:
+    - metric: [offense_players, defense_man_zone_type]
+    - idea: [time_to_throw, was_pressure, defense_coverage_type, route, defenders_in_box, number_of_pass_rushers]
+      what: results against each coverage, against a loaded box, and by route
+    - ask: [offense_formation, offense_personnel, defense_personnel, ngs_air_yards, players_on_play, defense_players, n_offense, n_defense, "*_names", "*_positions", "*_numbers"]
+  ftn_charting:
+    - metric: [is_interception_worthy, is_play_action, is_motion, n_blitzers, is_contested_ball]
+    - ask: [is_drop]
+    - idea: [is_screen_pass, is_rpo, is_no_huddle, n_pass_rushers, is_catchable_ball, is_created_reception, is_throw_away]
+      what: screen, RPO and no-huddle rates, and catchable passes
+    - ask: [starting_hash, qb_location, n_offense_backfield, n_defense_box, is_trick_play, is_qb_out_of_pocket, read_thrown, is_qb_sneak, is_qb_fault_sack]
+    - skip: [date_pulled]
+      why: bookkeeping
+  ngs_passing: &ngs
+    - metric: [avg_time_to_throw, avg_separation, rush_yards_over_expected_per_att]
+    - idea: [aggressiveness, avg_air_yards_to_sticks, avg_cushion, avg_yac_above_expectation, rush_yards_over_expected, rush_pct_over_expected, expected_rush_yards, efficiency, percent_attempts_gte_eight_defenders, avg_time_to_los]
+      what: cushion, tight-window throws, and runs into loaded boxes
+    - ask: ["avg_*", "max_*", "expected_*", "percent_*", completion_percentage_above_expectation, passer_rating]
+    - skip: [player_position, team_abbr, attempts, pass_yards, "*_touchdowns", interceptions, completions, completion_percentage, receptions, targets, catch_percentage, yards, rush_attempts, rush_yards]
+      why: the weekly stats already have it
+  ngs_receiving: *ngs
+  ngs_rushing: *ngs
+  pfr_pass_week: &pfr
+    - metric: [passing_bad_throws, times_pressured, receiving_drop, rushing_yards_after_contact, rushing_broken_tackles, receiving_broken_tackles, def_pressures, def_missed_tackles, def_tackles_combined]
+    - idea: [passing_bad_throw_pct, times_pressured_pct, times_hurried, times_hit, times_blitzed, receiving_drop_pct, "rushing_yards_*", def_missed_tackle_pct, def_times_blitzed, def_times_hurried, def_times_hitqb]
+      what: how often a passer is hit or hurried
+    - idea: [def_targets, def_completions_allowed, def_completion_pct, "def_yards_*", def_receiving_td_allowed, def_passer_rating_allowed, def_adot, def_air_yards_completed]
+      what: what a defender gives up in coverage
+    - ask: [passing_drops, passing_drop_pct, receiving_int, receiving_rat]
+    - skip: [opponent, carries, times_sacked, def_ints, def_sacks]
+      why: the weekly stats already have it
+  pfr_rec_week: *pfr
+  pfr_rush_week: *pfr
+  pfr_def_week: *pfr
+  injuries:
+    - idea: [report_status, practice_status]
+      what: games missed, and how players do after a questionable tag
+    - ask: ["*_injury"]
+    - skip: [date_modified]
+      why: bookkeeping
+  contracts:
+    - ready: [season_history]
+    - idea: [value, apy, guaranteed, apy_cap_pct, "inflated_*"]
+      what: production for the money
+    - ask: [is_active, year_signed, years, "draft_*", contract_history, height, weight, college, date_of_birth]
+    - skip: [player, player_page]
+      why: says who, not how much
+  draft_picks:
+    - idea: [round, pick, w_av, car_av, dr_av]
+      what: production against draft position
+    - ask: [hof, allpro, probowls, seasons_started, age, to, games, college]
+    - skip: [category, side, "pass_*", "rush_*", receptions, "rec_*", "def_*"]
+      why: career totals the season stats already add up to
+  combine:
+    - idea: [forty, bench, vertical, broad_jump, cone, shuttle]
+      what: combine results against what a player went on to do
+    - ask: ["draft_*", pos, school, ht, wt]
+  officials:
+    - ask: ["official_*"]
+    - skip: [game_key]
+      why: an ID
+  depth_charts:
+    - ask: [depth_team, depth_position, formation, dt]
+    - skip: [club_code]
+      why: says who, not how much
+  rosters_weekly:
+    - ask: [status, status_description_abbr, birth_date, height, weight, college, "years_exp", entry_year, rookie_year, draft_club, draft_number, depth_chart_position]
+    - skip: [ngs_position]
+      why: a second opinion on position
+  players:
+    - ready: [birth_date, college_name, last_season, rookie_season, status]
+    - ask: [height, weight, "draft_*", years_of_experience, college_conference]
+    - skip: [suffix, position_group, "ngs_*", "pff_*"]
+      why: says who, not how much
+  pbp:
+    - metric: [down, yardline_100, qb_dropback, qb_epa, cpoe, success, air_yards, xyac_mean_yardage, complete_pass, yards_after_catch, rush_attempt, pass_attempt, sack, qb_kneel, fixed_drive, fixed_drive_result, first_down, field_goal_result, touchdown, td_team, extra_point_result, two_point_conv_result]
+    - ready: [qtr, ydstogo, game_seconds_remaining, half_seconds_remaining, score_differential, posteam_score, defteam_score, play_type, desc, yards_gained, epa, wpa, incomplete_pass, interception, fumble_lost, pass_touchdown, rush_touchdown, penalty, shotgun, no_huddle, qb_scramble, kick_distance, "third_down_*", "fourth_down_*", drive_inside20, posteam, defteam]
+    - idea: [xpass, pass_oe, xyac_epa, xyac_median_yardage, xyac_success, xyac_fd, fg_prob]
+      what: passing more than expected, field goals over expected
+    - idea: ["drive_*", "series*"]
+      what: drive length and starting field position
+    - idea: ["penalty_*", play_clock, time, "run_*", "pass_l*", goal_to_go]
+      what: penalties by type, pace, and where runs and passes go
+    - ask: [cp, wp, "*_wp", "vegas_*", "*_prob", ep, "air_*", "yac_*", "comp_*", "*_wp_post", "two_point_*", "extra_point_*", "kickoff_*", "punt_*", own_kickoff_recovery, own_kickoff_recovery_td, "fumble*", "*tackle*", safety, qb_hit, qb_spike, "return_*", field_goal_attempt, touchback, "first_down_*", "lateral_*", "replay_*", "defensive_*", passing_yards, receiving_yards, rushing_yards, special_teams_play, st_play_type, aborted_play, timeout, "*_timeouts_remaining", out_of_bounds, temp, wind, roof, surface, weather, home_opening_kickoff, "qb_hit*", tackled_for_loss]
+    - skip: ["total_*", "*_post", posteam_type, side_of_field, "*_seconds_remaining", game_half, quarter_end, drive, sp, yrdln, ydsnet, order_sequence, start_time, time_of_day, play_deleted, play_type_nfl, end_clock_time, end_yard_line, "*_score", location, result, total, spread_line, div_game, "*_coach", stadium, game_stadium, passer, rusher, receiver, pass, rush, special, play, name, id, fantasy, game_date]
+      why: bookkeeping, or a copy of something above

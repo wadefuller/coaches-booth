@@ -32,11 +32,25 @@ CSP = ("default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe
 SEASON_STATS = (
     "passing_yards passing_tds passing_interceptions completions attempts sacks_suffered "
     "passing_epa carries rushing_yards rushing_tds receptions targets receiving_yards receiving_tds "
-    "receiving_air_yards passing_air_yards special_teams_tds fumble_recovery_tds def_tds def_sacks def_interceptions "
+    "receiving_air_yards passing_air_yards passing_deep_attempts rushing_10 target_share snap_share offense_snaps routes yards_per_route_run "
+    "targets_per_route_run red_zone_targets carries_inside_5 rushing_success_rate passing_cpoe dropbacks "
+    "epa_per_dropback time_to_throw separation yac_over_expected rushing_yards_over_expected_per_carry "
+    "yards_after_contact_per_carry broken_tackles pressures missed_tackle_rate tackle_tries bad_throw_rate "
+    "turnover_worthy_rate play_action_rate blitz_rate_faced dropbacks_vs_blitz epa_vs_blitz pressure_rate_faced "
+    "dropbacks_vs_man epa_vs_man dropbacks_vs_zone epa_vs_zone routes_vs_man yards_per_route_vs_man routes_vs_zone "
+    "yards_per_route_vs_zone drops drop_rate contested_targets contested_catch_rate fumbles_lost_total fumble_recovery_opp special_teams_tds fumble_recovery_tds def_tds def_sacks def_interceptions "
     "def_tackles_solo def_tackles_with_assist def_tackle_assists def_tackles_for_loss "
     "def_fumbles_forced def_pass_defended def_qb_hits fg_made fg_att fg_long "
     "punt_return_yards kickoff_return_yards"
 ).split()
+# Finished rates: here a zero is a real number and a blank means nobody measured it.
+RATES = set("target_share snap_share yards_per_route_run targets_per_route_run rushing_success_rate passing_cpoe "
+            "epa_per_dropback time_to_throw separation yac_over_expected rushing_yards_over_expected_per_carry "
+            "yards_after_contact_per_carry missed_tackle_rate bad_throw_rate turnover_worthy_rate play_action_rate blitz_rate_faced "
+            "epa_vs_blitz pressure_rate_faced epa_vs_man epa_vs_zone yards_per_route_vs_man yards_per_route_vs_zone "
+            "drop_rate contested_catch_rate".split())
+# Only a whole offense or defense has these.
+TEAM_STATS = ["points_per_drive", "points_allowed_per_drive", "three_and_out_rate", "blitz_rate", "motion_rate"]
 WEEK_STATS = ("passing_yards passing_tds rushing_yards rushing_tds "
               "receiving_yards receiving_tds receptions").split()
 SCORINGS = ("half", "ppr", "std")
@@ -45,7 +59,7 @@ SCORINGS = ("half", "ppr", "std")
 def _num(v) -> float | int | None:
     if v is None:
         return None
-    v = round(float(v), 3)
+    v = round(float(v) + (1e-9 if v > 0 else -1e-9 if v < 0 else 0), 3)  # halves go up, as in DuckDB
     return int(v) if v == int(v) else v
 
 
@@ -101,7 +115,9 @@ def _files(con) -> dict[str, object]:
     core: dict[str, object] = {
         "meta": {"season": season, "week": week, "through": str(through), "done": done,
                  "first": min(cols[2]), "weeks": weeks,
-                 "gaps": {c: [y[0], y[-1]] for c, y in metrics.gaps().items() if c in SEASON_STATS}},
+                 "gaps": {c: [y[0], y[-1]] for c, y in metrics.gaps().items() if c in SEASON_STATS + TEAM_STATS},
+                 "late": {c: con.execute(f"SELECT max(season) FROM player_season_stats WHERE {c} > 0").fetchone()[0]
+                          for c in metrics.after_season()}},
         "players": list(names.values()),
         "p": [ids[p] for p in cols[0]], "s": list(cols[2]),
         "post": [int(t == "POST") for t in cols[3]], "g": list(cols[4]),
@@ -110,9 +126,18 @@ def _files(con) -> dict[str, object]:
         core[key + "s"], core[key] = _index(list(values))
     out["core.json"] = core
     for name, values in zip(SEASON_STATS, cols[9:]):
-        out[f"season/{name}.json"] = _sparse(values)
+        out[f"season/{name}.json"] = _sparse(values, keep_zero=name in RATES)
     for name, values in zip(SCORINGS, cols[9 + len(SEASON_STATS):]):
         out[f"season/points_{name}.json"] = _sparse(values, keep_zero=True)
+
+    # -- team seasons
+    have = {r[0] for r in con.execute("DESCRIBE team_season_stats").fetchall()}
+    stats = [c for c in SEASON_STATS if c in have] + TEAM_STATS
+    rows = con.execute(f"SELECT canon_team(team), season, season_type, games, {', '.join(stats)} "
+                       "FROM team_season_stats ORDER BY ALL").fetchall()
+    cols = list(zip(*rows))
+    out["teams.json"] = {"team": list(cols[0]), "s": list(cols[1]), "post": [int(t == "POST") for t in cols[2]],
+                         "g": list(cols[3]), "stats": {n: [_num(v) for v in c] for n, c in zip(stats, cols[4:])}}
 
     # -- positional finishes
     fields = ["season", "position", "team", "games"] + [

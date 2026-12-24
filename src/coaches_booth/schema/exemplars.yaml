@@ -84,7 +84,7 @@ exemplars:
   - id: t2_rate_stat_not_summed
     tier: T2
     question: Which receivers had the highest target share in 2024?
-    teaches: target_share is a rate -- player_season_stats already averages it. Never sum it.
+    teaches: target_share is a rate -- player_season_stats has the season figure. Never sum it.
     sql: |
       SELECT player_display_name, round(target_share, 3) AS target_share, targets, games
       FROM player_season_stats

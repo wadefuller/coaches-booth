@@ -23,6 +23,9 @@ the query behind it. Claude is told to answer from the data, never from memory.
 | --- | --- | --- |
 | Setup | None | One command, a few minutes |
 | League leaders, player stats, fantasy finishes, streaks | Yes | Yes |
+| Charts by season, by week and for streaks | Yes | Yes |
+| 2x2 charts of two stats, like deep throw rate and long run rate | Common stats | Most stats |
+| Advanced stats: target share, snap share, yards per route run, EPA, separation, time to throw, pressures | Yes | Yes |
 | Anything else: play-by-play, situations, teams, comparisons | No, it says so | Yes, with Claude |
 | Shows the query | No | Yes |
 | Cost | Free | Uses your Claude plan |

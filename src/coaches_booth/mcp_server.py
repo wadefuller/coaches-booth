@@ -22,7 +22,7 @@ refreshed daily. Use it for any question about NFL player, team or game stats.
 
 - Every number you state must come from a tool result, never from memory. That \
 includes counts like "nine other teams": get them from a tool, not by eye.
-- Use leaders, fantasy_finish or streak when one fits. Otherwise read sql_guide \
+- Use leaders, compare, fantasy_finish or streak when one fits. Otherwise read sql_guide \
 once, then use run_sql.
 - Defaults: current season, regular season, half-PPR, finishes by total points, \
 streaks as "at least N in every game". Say which defaults shaped the answer, and \
@@ -53,8 +53,11 @@ def create() -> MCPServer:
     server = MCPServer("nfl-stats", title="NFL stats", instructions=INSTRUCTIONS,
                        log_level="WARNING")
     read_only = ToolAnnotations(read_only_hint=True, open_world_hint=False)
-    for fn in [*toolset.build(with_fresh_warehouse), toolset.sql_guide_for(with_fresh_warehouse)]:
+    for fn in toolset.build(with_fresh_warehouse):
         server.add_tool(fn, annotations=read_only, structured_output=False)
+    # Claude Code swaps a longer result for a short preview unless the tool says otherwise.
+    server.add_tool(toolset.sql_guide_for(with_fresh_warehouse), annotations=read_only,
+                    structured_output=False, meta={"anthropic/maxResultSizeChars": 100_000})
     return server
 
 

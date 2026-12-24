@@ -12,7 +12,9 @@ table.
 from __future__ import annotations
 
 import difflib
+import json
 import math
+import re
 
 from . import metrics, names, tools
 
@@ -104,6 +106,12 @@ def _player(wh: tools.Warehouse, name: str, position: str | None, fantasy: bool)
     return hits[0]["gsis_id"], hits[0]["display_name"]
 
 
+# The line of a streak report that holds a whole season's games, as JSON.
+GAMES = "Every game that season, as [week, value]: "
+# The line of a comparison that tells the page how to draw its 2x2.
+GRID = "2x2 chart: "
+
+
 def _run(wh: tools.Warehouse, sql: str, params: dict) -> tools.QueryRecord:
     record = wh.execute(sql, params)
     if record.error:
@@ -111,11 +119,16 @@ def _run(wh: tools.Warehouse, sql: str, params: dict) -> tools.QueryRecord:
     return record
 
 
-def _report(assumed: list[str], record: tools.QueryRecord, notes: list[str]) -> str:
+def _report(assumed: list[str], record: tools.QueryRecord, notes: list[str],
+            games: dict | None = None, grid: dict | None = None) -> str:
     out = ["Assumptions: " + "; ".join(assumed) + "."]
     out += ["", tools.format_table(record) if record.rows else "(no matching rows)"]
     if notes:
         out += [""] + [f"Note: {n}" for n in notes]
+    if grid:
+        out += ["", GRID + json.dumps(grid)]
+    if games:
+        out += ["", GAMES + json.dumps(games)]
     out += ["", "SQL:", record.sql]
     if record.params:
         out.append(f"-- parameters: {record.params}")
@@ -147,10 +160,27 @@ def _find_metric(wh: tools.Warehouse, name: str) -> metrics.Metric:
                      "column of player_season_stats.")
 
 
-def _covered(m: metrics.Metric, season: int) -> None:
+TEAM_ONLY = {"points_for", "points_against", "wins", "losses", "ties"}
+
+
+def _team_metric(wh: tools.Warehouse, name: str) -> metrics.Metric:
+    """As _find_metric, plus the plain columns only teams have."""
+    col = "_".join(name.lower().replace("_", " ").split())
+    col = {"points_scored": "points_for", "points_allowed": "points_against"}.get(col, col)
+    if col in _stat_columns(wh, "team_season_stats") and col not in {m.id for m in metrics.load()[1]}:
+        return metrics.Metric(col, (), f"Season total of `{col}`.", "team_season_stats", col)
+    return _find_metric(wh, name)
+
+
+def _covered(wh: tools.Warehouse, m: metrics.Metric, season: int) -> None:
     if season in m.missing:
         raise BadRequest(f"No usable {m.id} data for {season}: it was not collected for "
                          f"{metrics.span(m.missing)}. Say so; do not work it out another way.")
+    for col in m.columns & set(metrics.after_season()):
+        last = _scalar(wh, f"SELECT max(season) FROM player_season_stats WHERE {col} > 0", {})
+        if season > last:
+            raise BadRequest(f"{m.id} for {season} comes out after the season ends. The latest is {last}. "
+                             f"Say so, and answer for {last} if no season was asked for.")
 
 
 # --------------------------------------------------------------- leaders ----
@@ -164,16 +194,32 @@ def leaders(
     season_type: str = "REG",
     scoring: str = "half",
     limit: int = 10,
+    order: str = "highest",
+    by: str | None = None,
 ) -> str:
-    m = _find_metric(wh, metric)
+    if by is not None:
+        by = _choice(by, ("player", "team"), "by")
+    m = _team_metric(wh, metric)
+    if m.relation == "team_season_stats" and (m.id in {x.id for x in metrics.load()[1]} | TEAM_ONLY or by == "team"):
+        if by == "player" or position:
+            raise BadRequest(f"{m.id} is kept for teams, not players. Leave out position and by.")
+        by = "team"
+    elif by != "team":
+        m = _find_metric(wh, metric)
     if m.id == "fantasy_finish":
         raise BadRequest("Use fantasy_finish for positional ranks.")
+    order = _choice(order, ("highest", "lowest"), "order")
+    if order == "lowest" and by != "team" and not m.volume and m.id != "fantasy_ppg":
+        raise BadRequest(f"The lowest {m.id} is a tie at zero among everyone who barely played. "
+                         "Query player_season_stats with a minimum workload, and say what it was.")
     scoring = _choice(scoring, SCORINGS, "scoring")
     season_type = _choice(season_type, SEASON_TYPES, "season_type")
     limit = max(1, min(int(limit), 50))
     pos_sql, params = _position_filter(wh, position)
     params |= {"stype": season_type, "limit": limit}
     assumed, notes = [f"{m.id} = {m.definition.rstrip('.')}"], []
+    if m.low or order == "lowest":
+        assumed.append(f"ranked from the {order}" + (" (lower is better)" if m.low else ""))
 
     if all_seasons:
         season_sql = f"s.season NOT IN ({', '.join(map(str, sorted(m.missing)))})" if m.missing else "TRUE"
@@ -183,13 +229,15 @@ def leaders(
         weeks = FULL_SEASON_WEEKS
     else:
         params["season"] = _season(wh, season)
-        _covered(m, params["season"])
+        _covered(wh, m, params["season"])
         season_sql = "s.season = $season"
         assumed.append(_season_label(wh, params["season"]))
         weeks = _scalar(wh, "SELECT count(DISTINCT week) FROM player_stats_week "
                             "WHERE season = $s AND season_type = $t",
                         {"s": params["season"], "t": season_type}) or 0
     assumed.append(SEASON_TYPES[season_type])
+    if by == "team":
+        return _team_leaders(wh, m, season_sql, params, order, team, position, assumed)
 
     fantasy = m.relation.startswith("fantasy_")
     volume_sql = "TRUE"
@@ -230,7 +278,7 @@ WITH base AS (
     WHERE {season_sql} AND s.season_type = $stype
       AND {pos_sql} AND {team_sql} AND {volume_sql}
 )
-SELECT rank() OVER (ORDER BY value DESC) AS rank, player, pos, team, season, games,
+SELECT rank() OVER (ORDER BY value {"DESC" if order == "highest" else "ASC"}) AS rank, player, pos, team, season, games,
        value AS {m.id}
 FROM base WHERE value IS NOT NULL
 QUALIFY rank <= $limit
@@ -239,6 +287,201 @@ ORDER BY rank, player""".strip(), params)
     if len(tied) > 1:
         notes.insert(0, f"{len(tied)} players are tied for first; name all of them.")
     return _report(assumed, record, notes)
+
+
+def _team_leaders(wh, m, season_sql, params, order, team, position, assumed) -> str:
+    """Every team counts, so there is no minimum and the lowest total means something."""
+    if position or m.relation.startswith("fantasy_") or not m.columns - {m.volume} <= {
+            *_stat_columns(wh, "team_season_stats"), "games"}:
+        raise BadRequest(f"{m.id} isn't kept for teams{' by position' if position else ''}. Use by='player'.")
+    pick = "rank <= $limit"
+    if team:
+        params["team"] = _team(wh, team)
+        pick = "team = $team"
+        assumed.append(f"{params['team']}'s rank among all teams")
+        del params["limit"]
+    record = _run(wh, f"""
+SELECT rank() OVER (ORDER BY value {"DESC" if order == "highest" else "ASC"}) AS rank, team, season, games, value AS {m.id}
+FROM (SELECT canon_team(s.team) AS team, s.season, s.games, round(({m.sql})::DOUBLE, 3) AS value
+      FROM team_season_stats s WHERE {season_sql} AND s.season_type = $stype)
+WHERE value IS NOT NULL
+QUALIFY {pick}
+ORDER BY rank, team, season""".strip(), params)
+    tied = [r for r in record.rows if r[0] == 1]
+    return _report(assumed + ["one row per team"], record,
+                   [f"{len(tied)} teams are tied for first; name all of them."] if len(tied) > 1 else [])
+
+
+# --------------------------------------------------------------- compare ----
+# Who belongs on a 2x2, and how much they must have played over a full season.
+GROUPS = {
+    "QB": ("quarterbacks", ("QB",), "attempts", 200),
+    "RB": ("running backs", ("RB",), "carries", 100),
+    "WR/TE": ("wide receivers and tight ends", ("WR", "TE"), "targets", 50),
+    "WR": ("wide receivers", ("WR",), "targets", 50),
+    "TE": ("tight ends", ("TE",), "targets", 50),
+    "DEF": ("defenders", (), "def_tackles_solo + s.def_tackles_with_assist + s.def_tackle_assists", 20),
+}
+SHORT_NAMES = {"average_pass_depth": "air yards per attempt", "average_depth_of_target": "air yards per target",
+               "completion_percentage": "completion rate", "fantasy_ppg": "fantasy points per game",
+               "passing_cpoe": "completion rate over expected", "epa_per_dropback": "EPA per dropback",
+               "carries_inside_5": "carries inside the 5",
+               "play_action_rate": "play-action rate", "three_and_out_rate": "three-and-out rate",
+               "epa_vs_blitz": "EPA per dropback against the blitz", "epa_vs_man": "EPA per dropback against man coverage",
+               "epa_vs_zone": "EPA per dropback against zone coverage",
+               "yards_per_route_vs_man": "yards per route run against man coverage",
+               "yards_per_route_vs_zone": "yards per route run against zone coverage",
+               "time_to_throw": "average time to throw", "separation": "average separation",
+               "turnover_worthy_rate": "turnover-worthy throw rate", "yac_over_expected": "yards after catch over expected",
+               "points_for": "points scored", "points_against": "points allowed"}
+OTHER_SIDE = 30  # a rate from the other side of a player's game, such as a QB's runs
+
+
+def _family(m: metrics.Metric) -> str:
+    cols = m.sql
+    if m.family:
+        return m.family
+    if m.relation.startswith("fantasy_"):
+        return "fantasy"
+    if "def_" in cols and "tds" not in cols:
+        return "DEF"
+    if re.search(r"passing_|attempts|completions|sacks_suffered", cols):
+        return "QB"
+    rush, rec = bool(re.search(r"rushing_|carries", cols)), bool(re.search(r"receiv|targets|recept", cols))
+    return "both" if rush and rec else "RB" if rush else "WR/TE" if rec else "other"
+
+
+def compare(
+    wh: tools.Warehouse,
+    x: str,
+    y: str,
+    by: str | None = None,
+    position: str | None = None,
+    season: int | None = None,
+    season_type: str = "REG",
+    scoring: str = "half",
+    minimum: int | None = None,
+) -> str:
+    """Two stats for everyone who qualifies, split at the middle of the group."""
+    scoring = _choice(scoring, SCORINGS, "scoring")
+    season_type = _choice(season_type, SEASON_TYPES, "season_type")
+    year = _season(wh, season)
+    team_cols = set(_stat_columns(wh, "team_season_stats"))
+
+    if by is not None:
+        by = _choice(by, ("player", "team"), "by")
+    named = {m.id for m in metrics.load()[1]} | TEAM_ONLY
+    for m in (_team_metric(wh, x), _team_metric(wh, y)):
+        if m.relation == "team_season_stats" and m.id in named:
+            if by == "player" or position:
+                raise BadRequest(f"{m.id} is kept for teams. Use by='team' with no position.")
+            by = "team"
+    find = _team_metric if by == "team" else _find_metric
+    mx, my = find(wh, x), find(wh, y)
+    if mx.id == my.id:
+        raise BadRequest("Pick two different stats.")
+    families = {_family(mx), _family(my)}
+    if by is None:
+        # A passer's stat against a runner's describes an offense, not a player.
+        by = "team" if not position and "QB" in families and families & {"RB", "WR/TE"} else "player"
+    for m in (mx, my):
+        if m.id == "fantasy_finish":
+            raise BadRequest("Use fantasy_points or fantasy_ppg, not a finish.")
+        _covered(wh, m, year)
+    weeks = _scalar(wh, "SELECT count(DISTINCT week) FROM player_stats_week "
+                        "WHERE season = $s AND season_type = $t", {"s": year, "t": season_type}) or 0
+    share = min(1.0, weeks / FULL_SEASON_WEEKS)
+    params: dict = {"season": year, "stype": season_type}
+    assumed = [f"{m.id} = {m.definition.rstrip('.')}" for m in (mx, my)]
+
+    if by == "team":
+        for m in (mx, my):
+            if m.relation.startswith("fantasy_") or not m.columns <= team_cols:
+                raise BadRequest(f"{m.id} isn't kept for teams. Use by='player'.")
+        who, source = "teams", "SELECT canon_team(s.team) AS team, s.games, {x} AS x, {y} AS y FROM team_season_stats s"
+        where = "s.season = $season AND s.season_type = $stype"
+        head = "team"
+    else:
+        key = (position or "").strip().upper().replace("&", "/").replace(" ", "")
+        if not key:
+            known = families - {"fantasy", "other"}
+            key = ("RB" if "both" in known or known == {"RB", "WR/TE"} else
+                   next(iter(known)) if len(known) == 1 else "")
+            if not key:
+                raise BadRequest("Which position? Pass QB, RB, WR/TE, WR, TE or a defensive position.")
+        if key in GROUPS:
+            who, spots, volume, floor = GROUPS[key]
+            if volume == "targets" and year in metrics.gaps()["targets"]:
+                volume, floor = "receptions", 30
+            pos_sql = f"p.fantasy_position IN {spots}".replace(",)", ")") if spots else "s.position_group IN ('DL', 'LB', 'DB')"
+        else:
+            pos_sql, extra = _position_filter(wh, key)
+            params |= extra
+            who, volume, floor = f"players at {key}", *GROUPS["DEF"][2:]
+        params["floor"] = max(1, minimum if minimum is not None else math.ceil(floor * share))
+        tests = [f"(s.{volume}) >= $floor"]
+        unit = "tackles" if "tackles" in volume else volume
+        assumed.append(f"{who} with at least {params['floor']} {unit}")
+        for k, m in (("side_x", mx), ("side_y", my)):
+            if m.volume and m.volume != volume and (k == "side_x" or m.volume != mx.volume):
+                params[k] = max(1, math.ceil(min(OTHER_SIDE, m.minimum) * share))
+                tests.append(f"s.{m.volume} >= ${k}")
+                assumed.append(f"and at least {params[k]} {m.volume.replace('_', ' ')}")
+            if m.id == "fantasy_ppg":
+                params["half"] = max(1, weeks // 2)
+                tests.append("f.games >= $half")
+                assumed.append(f"and at least {params['half']} games")
+        source = f"""SELECT s.player_display_name AS player, array_to_string(s.teams, '/') AS team, s.games, {{x}} AS x, {{y}} AS y
+    FROM player_season_stats s
+    JOIN player_season_position p USING (player_id, season)
+    LEFT JOIN (SELECT player_id, season, season_type, count(*) AS games, sum(points_{scoring}) AS points
+               FROM fantasy_weekly GROUP BY ALL) f USING (player_id, season, season_type)"""
+        where = f"s.season = $season AND s.season_type = $stype AND {pos_sql} AND " + " AND ".join(tests)
+        head = "player, team"
+    if "fantasy" in families:
+        assumed.append(f"{SCORINGS[scoring]} scoring")
+    assumed += [_season_label(wh, year), SEASON_TYPES[season_type]]
+
+    def value(m: metrics.Metric) -> str:
+        if m.relation.startswith("fantasy_"):
+            return "f.points / f.games" if m.id == "fantasy_ppg" else "f.points"
+        return f"({m.sql})"
+
+    # Rank what is shown, so ties fall the same way on the live site.
+    shown = {k: f"round(({value(m)})::DOUBLE, 3)" for k, m in (("x", mx), ("y", my))}
+    # Hundreds of defenders have half a sack; the chart is about the ones who stand out.
+    cap = ""
+    if by == "player" and "tackles" in volume:
+        cap = "ORDER BY both_ranks DESC, player LIMIT 100"
+        assumed.append("at most the top 100 in the two stats combined")
+    record = _run(wh, f"""
+WITH base AS (
+    {source.format(**shown)}
+    WHERE {where}
+), ranked AS (
+    SELECT *, percent_rank() OVER (ORDER BY x) + percent_rank() OVER (ORDER BY y) AS both_ranks
+    FROM base WHERE x IS NOT NULL AND y IS NOT NULL
+), kept AS (SELECT * FROM ranked {cap}), mid AS (SELECT median(x) AS mx, median(y) AS my FROM kept)
+SELECT {head}, games, round(x::DOUBLE, 3) AS {mx.id}, round(y::DOUBLE, 3) AS {my.id},
+       CASE WHEN x >= mx AND y >= my THEN 'high on both' WHEN x >= mx THEN 'high {mx.id} only'
+            WHEN y >= my THEN 'high {my.id} only' ELSE 'low on both' END AS side
+FROM kept, mid
+ORDER BY both_ranks DESC, 1""".strip(), params)
+    if len(record.rows) < 4:
+        raise BadRequest(f"Only {len(record.rows)} {who} qualify, too few to split four ways. Lower `minimum`.")
+
+    def axis(m: metrics.Metric, at: int) -> dict:
+        vals = sorted(r[at] for r in record.rows)
+        n = len(vals)
+        label = SHORT_NAMES.get(m.id, m.id.replace("_", " "))
+        return {"col": m.id, "name": f"{SCORINGS[scoring]} {label}" if m.relation.startswith("fantasy_") else label,
+                "percent": m.percent, "rate": bool(m.volume) or m.family == "team" or m.id == "fantasy_ppg",
+                "middle": (vals[(n - 1) // 2] + vals[n // 2]) / 2}
+
+    first = record.columns.index(mx.id)
+    return _report(assumed, record, [
+        "each side is split at the group's median; rows run from highest on both to lowest on both."],
+        grid={"x": axis(mx, first), "y": axis(my, first + 1), "who": who, "season": year})
 
 
 # -------------------------------------------------------- fantasy_finish ----
@@ -368,7 +611,7 @@ def streak(
         params["season"] = _season(wh, season)
         where.append("f.season = $season")
         if not fantasy:
-            _covered(weekly, params["season"])
+            _covered(wh, weekly, params["season"])
     elif not fantasy and weekly.missing:
         where.append(f"f.season NOT IN ({', '.join(map(str, sorted(weekly.missing)))})")
     part = "player_id" if across_seasons else "player_id, season"
@@ -398,6 +641,29 @@ WITH log AS (
     WHERE {' AND '.join(where)}
 )"""
 
+    def season_log(first_at: int, last_at: int) -> dict | None:
+        """Every game of the top run's season, for the page to chart."""
+        if not record.rows:
+            return None
+        top = record.rows[0]
+        (s0, w0), (s1, w1) = (map(int, top[i].split(" wk ")) for i in (first_at, last_at))
+        if s0 != s1:
+            return None
+        name = top[0] if first_at == 2 else top[1]
+        logs: dict[str, list] = {}
+        for pid, wk, v in wh.con.execute(
+                f"{log_sql}\nSELECT player_id, week, v FROM log WHERE player = $name AND season = $s "
+                "ORDER BY player_id, week",
+                {k: v for k, v in params.items() if k not in ("threshold", "games")}
+                | {"name": name, "s": s0}).fetchall():
+            logs.setdefault(pid, []).append([wk, round(float(v), 1)])
+        for log in logs.values():  # two players can share a name
+            run = [v for wk, v in log if w0 <= wk <= w1]
+            if run and (min(run) if rule == "each" else sum(run) / len(run)) >= threshold - 0.05:
+                return {"player": name, "season": s0, "label": label, "target": threshold,
+                        "first": w0, "last": w1, "weeks": log}
+        return None
+
     if find == "longest":
         assumed.append("ten longest runs, ties included")
         record = _run(wh, f"""{log_sql},
@@ -419,7 +685,7 @@ QUALIFY rank <= 10
 ORDER BY rank, max(season * 100 + week) DESC, player""".strip(), params)
         return _report(assumed, record,
                        ["`active` means the run includes the player's most recent game."]
-                       if any(r[-1] for r in record.rows) else [])
+                       if any(r[-1] for r in record.rows) else [], season_log(4, 5))
 
     params["games"] = int(games)
     span = int(games) - 1
@@ -453,4 +719,4 @@ ORDER BY average DESC, player""".strip()
             more = f" and {len(extra) - 8} more" if len(extra) > 8 else ""
             notes.append(f"counting a {games}-game AVERAGE of {threshold:g}+ instead, the latest is "
                          f"{extra[0][3]} and adds: {shown}{more}.")
-    return _report(assumed, record, notes)
+    return _report(assumed, record, notes, season_log(2, 3))

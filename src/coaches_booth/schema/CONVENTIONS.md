@@ -74,8 +74,9 @@ so filtering by week alone does not separate them.
 ## 4. Rate stats must not be summed
 
 `target_share`, `air_yards_share`, `wopr`, `racr`, `pacr`, `passing_cpoe` are
-per-game rates. `player_season_stats` averages them, takes the max of `fg_long`
-and `pt_long`, recomputes `fg_pct` and `pat_pct` from totals, and sums the rest. Summing a share yields nonsense like a 340% target share.
+rates. In `player_season_stats` they are worked out from season totals, as are `fg_pct` and
+`pat_pct`; `fg_long` and `pt_long` are the longest, and the rest are sums. Over several
+seasons, divide the totals rather than averaging. Summing a share yields nonsense like a 340% target share.
 
 ## 5. Player names must be resolved, never matched inline
 
