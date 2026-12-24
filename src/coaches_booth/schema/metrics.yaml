@@ -73,7 +73,7 @@ gaps:
   yards_allowed_per_target: [1999, 2017]
   completion_rate_allowed: [1999, 2017]
   cap_hit: [1999, 2012]
-  pass_rate_over_expected: [1999, 2005]
+  pass_rate_over_expected: [1999, 2000]
   no_huddle_rate: [1999, 2005]
   screen_rate: [1999, 2021]
 
