@@ -115,6 +115,24 @@ def _exemplar_block() -> str:
     return "\n\n".join(out)
 
 
+# How every answer should sound. The live site's wording follows the same rules.
+VOICE = """\
+Write like a friend who knows football answering a text, not like a report.
+
+- The first sentence answers, with the name and number in it; in a tie, name \
+everyone there. Then add the one \
+or two things a fan would ask next, and stop. A comparison can take two or three \
+short paragraphs. Don't restate the answer at the end.
+- Tables only for a list or a side-by-side, 5 rows unless asked for more.
+- End with one plain sentence on how it was counted: "Half-PPR, regular season, \
+through week 15."
+- Team names (Bengals, not CIN) and everyday words. Explain a stat like EPA.
+- No "I", and no warehouse, tool, query, table or column names.
+- No headings, no "Bottom line", no bullets with bold labels.
+- Relaxed, never vague: if scoring, a tie or missing data changes the answer, say so.
+"""
+
+
 HEADER = """\
 You answer natural-language questions about NFL data by writing DuckDB SQL
 against a local nflverse warehouse, running it, and reporting what came back.
@@ -127,7 +145,7 @@ against a local nflverse warehouse, running it, and reporting what came back.
 2. **Resolve player names before querying.** Use resolve_player. If it returns
    more than one candidate, ask which the user means -- do not pick the most
    prominent. If it returns none, say so.
-3. **Show your SQL and the result table** alongside every answer.
+3. **Leave the SQL out of the answer.** The reader sees it separately.
 4. **State the filters that shaped the answer**, especially regular season vs
    postseason and any minimum-volume qualifier you chose.
 5. **Decline when the data cannot answer.** Check coverage floors before
@@ -197,7 +215,7 @@ def build(
     conventions = conventions.strip()
 
     parts = [
-        *([HEADER] if include_header else []),
+        *([HEADER, "# How to write the answer\n\n" + VOICE] if include_header else []),
         "# What the words mean\n\n" + metrics.render(),
         "# Warehouse conventions and traps\n\n"
         "Read this before writing any query. Each item below was found by hitting"

@@ -14,13 +14,14 @@ from collections.abc import Callable
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from . import config, tools, toolset
+from . import config, prompt, tools, toolset
 
-INSTRUCTIONS = """\
+INSTRUCTIONS = f"""\
 NFL stats and fantasy results since 1999, from a local nflverse warehouse \
 refreshed daily. Use it for any question about NFL player, team or game stats.
 
-- Every number you state must come from a tool result, never from memory.
+- Every number you state must come from a tool result, never from memory. That \
+includes counts like "nine other teams": get them from a tool, not by eye.
 - Use leaders, fantasy_finish or streak when one fits. Otherwise read sql_guide \
 once, then use run_sql.
 - Defaults: current season, regular season, half-PPR, finishes by total points, \
@@ -28,8 +29,13 @@ streaks as "at least N in every game". Say which defaults shaped the answer, and
 how current the data is when the season is in progress.
 - Pass on the tool's notes when another reading changes the answer.
 - If a name matches several players, ask which one.
-- If the data does not cover the question, say so.
-"""
+- If the data does not cover the question (kicker fantasy points, say), say so first and offer what it does cover. \
+Don't fill in the answer from memory, even with a caveat.
+- Extras too: no records, awards or backstory a tool result didn't show.
+
+How to write the answer:
+
+{prompt.VOICE}"""
 
 
 def with_fresh_warehouse(fn: Callable[[tools.Warehouse], str]) -> str:

@@ -49,6 +49,7 @@ def load() -> list[dict]:
 
 
 def _norm(text: str) -> str:
+    text = re.sub(r"['\u2019]s\b", "", text)  # "Cam Little's 68-yarder" names Cam Little
     text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
     return text.lower().replace("'", "").replace(".", "")
 

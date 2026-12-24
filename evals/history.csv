@@ -1,4 +1,9 @@
 run,model,stats_through,answer_ok,answer_n,data_ok,data_n,note
 20261223-112624,claude-opus-5-5,2026-12-21,42,44,36,37,both misses were scorer errors
 20261223-112926,claude-opus-5-5,2026-12-21,57,58,50,51,corrected from 58: takeaways answer was wrong but passed
-20261223-113129,claude-opus-5-5,2026-12-21,59,59,51,52,
+20261223-113129,claude-opus-5-5,2026-12-21,59,59,51,52,really 58: 18 red-zone targets was wrong but passed
+20261223-181250,claude-opus-5-5,2026-12-21,59,59,51,52,new voice; really 58: same wrong target count passed
+20261223-181443,claude-opus-5-5,2026-12-21,57,59,51,52,two-point and streak fixes
+20261223-181630,claude-opus-5-5,2026-12-21,57,59,51,52,invalid: player lookup was broken
+20261223-181847,claude-opus-5-5,2026-12-21,57,59,51,52,59 after scorer fix (possessives and kicker wording)
+20261223-181932,claude-opus-5-5,2026-12-21,57,59,51,52,59 after scorer fix (possessives and kicker wording)

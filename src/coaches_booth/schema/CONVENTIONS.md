@@ -148,6 +148,14 @@ decline, not a search-harder signal.
   `play_description` in `pbp_lite`, and needs quoting (`"desc"`) in raw `pbp`.
 - **`yardline_100`** is distance to the *opponent's* end zone, so red zone is
   `<= 20`. `pbp_lite` exposes `is_red_zone` and friends already.
+- **Kicker and team-defense fantasy points** are not in this data, and leagues
+  score them differently. Say these stats don't include kicker (or defense)
+  fantasy points before anything else. If you add up an estimate, call it one
+  and give the scoring you used.
+- **Two-point tries** are `pass` and `run` plays too, snapped from the 2, but
+  they are not official targets, carries, completions or yards. When counting
+  plays, targets or carries from `pbp` or `pbp_lite`, add `down IS NOT NULL`
+  (a two-point try has no down). It matters most near the goal line.
 - **`spread_line`** is quoted from the **home** team's perspective (positive =
   home favored). `result` is `home_score - away_score`.
 
@@ -162,7 +170,7 @@ PFR advanced 2018 · FTN 2022. Exact spans are in each table's doc.
 
 1. Every number in an answer comes from a query result. Never state a figure
    the SQL did not return.
-2. Show the SQL and the result table alongside the answer.
+2. Leave the SQL out of the answer. The reader can open it separately.
 3. State the filters that shaped the answer — season type especially.
 4. If the data cannot answer it, say so. A decline beats a confident wrong
    number.

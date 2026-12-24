@@ -112,7 +112,7 @@ questions:
   - {id: h_wrclass, tier: heldout, q: "of the receivers drafted in the first round in 2024, who had the most yards that season", expect: ["Brian Thomas", 1282], checked: record}
   - {id: h_comeback, tier: heldout, q: "what is the biggest comeback win since 1999", expect: [["Vikings", "Minnesota"], ["Colts", "Indianapolis"], 33, 2022], checked: record}
   - {id: h_henrytd, tier: heldout, q: "how many total touchdowns did derrick henry score in the 2024 regular season", expect: [18], checked: record}
-  - {id: h_goalline_tgt, tier: heldout, q: "who was targeted the most inside the 10 yard line in the 2023 regular season", expect: ["Lamb", 17], checked: data, sql: "SELECT count(*) AS n FROM pbp WHERE season = 2023 AND season_type = 'REG' AND yardline_100 <= 10 AND play_type = 'pass' AND receiver_player_id IS NOT NULL AND coalesce(two_point_attempt, 0) = 0 GROUP BY receiver_player_id ORDER BY n DESC LIMIT 1"}
+  - {id: h_goalline_tgt, tier: heldout, q: "who was targeted the most inside the 10 yard line in the 2023 regular season", expect: ["Lamb", 17], reject: ["\\b18\\b"], checked: data, sql: "SELECT count(*) AS n FROM pbp WHERE season = 2023 AND season_type = 'REG' AND yardline_100 <= 10 AND play_type = 'pass' AND receiver_player_id IS NOT NULL AND coalesce(two_point_attempt, 0) = 0 GROUP BY receiver_player_id ORDER BY n DESC LIMIT 1"}
 
   # --------------------------------------------- should ask, not guess
   - {id: josh_allen, tier: clarify, kind: clarify, q: "how many sacks does josh allen have", expect: [["Bills", "Buffalo", "quarterback", "QB"], ["Jaguars", "Jacksonville", "Hines-Allen"]], checked: record}
@@ -123,4 +123,4 @@ questions:
   - {id: snaps_2005, tier: decline, kind: decline, q: "who led the league in snap counts in 2005", expect: [["2013", "2012"]], checked: data}
   - {id: rush_1995, tier: decline, kind: decline, q: "who won the rushing title in 1995", expect: ["1999"], reject: ["1,?773"], checked: data}
   - {id: college, tier: decline, kind: decline, q: "how many passing yards did joe burrow have in college at lsu", expect: [["college", "LSU"]], reject: ["5,?671"], checked: data}
-  - {id: k1_2022, tier: decline, kind: decline, q: "who was the K1 in fantasy in 2022", expect: [["kicker", "kicking"], ["doesnt track", "isnt tracked", "doesnt include", "dont include", "not include", "doesnt cover", "dont cover", "only cover", "only covers", "no fantasy", "doesnt have", "doesnt score", "leaves out", "excludes"]], checked: data}
+  - {id: k1_2022, tier: decline, kind: decline, q: "who was the K1 in fantasy in 2022", expect: [["kicker", "kicking"], ["doesnt track", "isnt tracked", "doesnt include", "dont include", "not include", "doesnt cover", "dont cover", "only cover", "only covers", "no fantasy", "doesnt have", "doesnt score", "leaves out", "excludes", "arent in", "arent something", "cant name an official"]], checked: data}

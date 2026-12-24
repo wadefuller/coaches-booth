@@ -98,7 +98,7 @@ def test_slow_answers_time_out(claude, monkeypatch):
     monkeypatch.setattr(web, "TIMEOUT", 0)
     claude("exec sleep 60\n")
     ev, = web.ask("hi", None)
-    assert ev["type"] == "error" and "stopped it" in ev["text"]
+    assert ev["type"] == "error" and "was stopped" in ev["text"]
 
 
 @pytest.fixture

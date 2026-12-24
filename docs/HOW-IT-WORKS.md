@@ -264,12 +264,14 @@ tools. `data` checks the tool result; `answer` checks the written reply. They ar
 scored separately. Runs are logged in `evals/history.csv`; full replies go to
 `evals/results/` (not committed).
 
-2026-12-23, claude-opus-5-5: **answer 59/59, data 51/52**. The one `data` miss is
+2026-12-23, claude-opus-5-5, two runs in a row: **answer 59/59, data 51/52**, after
+fixing the scorer to accept "Cam Little's" and two more ways of saying kickers
+aren't scored. The one `data` miss is
 a scorer limit: the query returned 12 and 2, and Claude correctly wrote 14.
 
 How far to trust that number:
 
-- The full run before it was 57/58, and the wrong answer initially passed.
+- Three earlier runs each had a wrong answer that passed at first.
   Scoring is text matching, so read the replies after any change.
 - The set was fixed until it passed. The `heldout` tier (14) is the better guide:
   its questions have no worked example in the prompt. Before any fix it

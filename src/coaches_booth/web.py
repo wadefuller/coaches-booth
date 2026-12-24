@@ -88,9 +88,9 @@ def step_label(tool: str, args: dict) -> str:
     return {
         "fantasy_finish": "Checking fantasy finishes",
         "streak": "Searching game logs for streaks",
-        "run_sql": "Querying the database",
-        "sql_guide": "Reading the data guide",
-    }.get(tool, "Checking what the tables hold")
+        "run_sql": "Digging through the stats",
+        "sql_guide": "Checking how the stats are kept",
+    }.get(tool, "Seeing what stats there are")
 
 
 def translate(lines: Iterable[str]) -> Iterator[dict]:
@@ -201,8 +201,8 @@ def ask(question: str, session: str | None) -> Iterator[dict]:
                 yield ev
         except TimeoutError:
             ended = True
-            yield {"type": "error", "text": "That took longer than four minutes, so I "
-                   "stopped it. Try a narrower question."}
+            yield {"type": "error", "text": "That took longer than four minutes, so it was "
+                   "stopped. Try a narrower question."}
         if not ended:
             pumps[1].join(2)
             yield {"type": "error", "text": "".join(errors).strip()[-300:]

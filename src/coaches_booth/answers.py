@@ -359,14 +359,15 @@ def streak(
         where.append("f.season = $season")
     part = "player_id" if across_seasons else "player_id, season"
 
-    through = _scalar(wh, "SELECT stats_through FROM warehouse_meta")
+    through, week = wh.con.execute(
+        "SELECT stats_through, last_week_with_stats FROM warehouse_meta").fetchone()
     assumed = [
         f"{label} of at least {threshold:g} " + ("in every game" if rule == "each" else "on average"),
         "consecutive games played (byes and games without a stat line are skipped)",
         "runs may span seasons" if across_seasons else "within one season",
         SEASON_TYPES[season_type],
         f"{params['season']} only" if season is not None else "1999 onward",
-        f"data through {through:%B %-d, %Y}",
+        f"data through {through:%B %-d, %Y} (week {week}; nothing later has been played or loaded)",
     ]
     if player:
         assumed.insert(0, display)

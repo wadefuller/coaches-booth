@@ -60,3 +60,9 @@ def test_reference_queries_run_and_agree():
     fg = wh.con.execute("SELECT max(kick_distance) FROM pbp WHERE field_goal_result='made'").fetchone()[0]
     want = next(i for i in run.load() if i["id"] == "long_fg")["expect"]
     assert fg in want, "record broken: update long_fg from an outside source"
+
+
+def test_a_possessive_still_names_the_player():
+    assert run._has("Little", "Cam Little's 68-yarder")
+    assert run._has("Henry", "Derrick Henry\u2019s 99-yard run")
+    assert not run._has("Henry", "Henrys Fork")

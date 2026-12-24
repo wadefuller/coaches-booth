@@ -63,3 +63,14 @@ def test_each_call_sees_a_swapped_warehouse(tmp_path, monkeypatch):
 def test_agent_loop_offers_the_same_tools():
     wh = tools.open_warehouse()
     assert len(agent._build_tools(wh)) == 7
+
+
+def test_claude_is_told_how_answers_should_sound():
+    """The voice rules only work if they reach Claude, and they must not crowd out
+    the rules that keep answers right."""
+    from coaches_booth import mcp_server, prompt
+
+    sent = mcp_server.create().instructions
+    assert prompt.VOICE in sent and "{" not in sent
+    assert "Every number you state must come from a tool result" in sent
+    assert "Say which defaults shaped the answer" in sent

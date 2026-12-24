@@ -172,10 +172,22 @@ class Warehouse:
             + (" -- AMBIGUOUS, ask the user which one" if len(hits) > 1 else "")
         ]
         for h in hits:
+            # Teams by season are how a reader tells two namesakes apart.
+            stints = self.con.execute(
+                "SELECT DISTINCT season, team FROM player_game_log "
+                "WHERE player_id = ? AND team IS NOT NULL ORDER BY season", [h["gsis_id"]]).fetchall()
+            spells: list[list] = []  # [team, first, last], a return being its own spell
+            for year, team in stints:
+                last = next((x for x in reversed(spells) if x[0] == team), None)
+                if last and year - last[2] <= 1:
+                    last[2] = year
+                else:
+                    spells.append([team, year, year])
+            played = ", ".join(f"{t} {a}" + (f"-{b}" if b > a else "") for t, a, b in spells)
             lines.append(
                 f"  player_id={h['gsis_id']}  {h['display_name']}  "
                 f"pos={h['position'] or '??'}  seasons={h['first_season']}-{h['last_season']}  "
-                f"games={h['games_played']}"
+                f"games={h['games_played']}" + (f"  teams={played}" if played else "")
             )
         return "\n".join(lines)
 
