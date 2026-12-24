@@ -35,8 +35,11 @@ tables:
   ftn_charting:
     - metric: [is_interception_worthy, is_play_action, is_motion, n_blitzers, is_contested_ball]
     - ask: [is_drop]
-    - idea: [is_screen_pass, is_rpo, is_no_huddle, n_pass_rushers, is_catchable_ball, is_created_reception, is_throw_away]
-      what: screen, RPO and no-huddle rates, and catchable passes
+    - metric: [is_screen_pass]
+    - skip: [is_no_huddle]
+      why: play-by-play has it further back
+    - idea: [is_rpo, n_pass_rushers, is_catchable_ball, is_created_reception, is_throw_away]
+      what: RPO rate, and catchable passes
     - ask: [starting_hash, qb_location, n_offense_backfield, n_defense_box, is_trick_play, is_qb_out_of_pocket, read_thrown, is_qb_sneak, is_qb_fault_sack]
     - skip: [date_pulled]
       why: bookkeeping
@@ -53,10 +56,11 @@ tables:
     - metric: [passing_bad_throws, times_pressured, receiving_drop, rushing_yards_after_contact, rushing_broken_tackles, receiving_broken_tackles, def_pressures, def_missed_tackles, def_tackles_combined]
     - idea: [passing_bad_throw_pct, times_pressured_pct, times_hurried, times_hit, times_blitzed, receiving_drop_pct, "rushing_yards_*", def_missed_tackle_pct, def_times_blitzed, def_times_hurried, def_times_hitqb]
       what: how often a passer is hit or hurried
-    - idea: [def_targets, def_completions_allowed, def_completion_pct, "def_yards_*", def_receiving_td_allowed, def_passer_rating_allowed, def_adot, def_air_yards_completed]
-      what: what a defender gives up in coverage
+    - metric: [def_targets, def_completions_allowed, def_yards_allowed, def_receiving_td_allowed, def_ints]
+    - idea: [def_completion_pct, "def_yards_*", def_passer_rating_allowed, def_adot, def_air_yards_completed]
+      what: how deep a defender is thrown at
     - ask: [passing_drops, passing_drop_pct, receiving_int, receiving_rat]
-    - skip: [opponent, carries, times_sacked, def_ints, def_sacks]
+    - skip: [opponent, carries, times_sacked, def_sacks]
       why: the weekly stats already have it
   pfr_rec_week: *pfr
   pfr_rush_week: *pfr
@@ -68,7 +72,7 @@ tables:
     - skip: [date_modified]
       why: bookkeeping
   contracts:
-    - ready: [season_history]
+    - metric: [season_history]
     - idea: [value, apy, guaranteed, apy_cap_pct, "inflated_*"]
       what: production for the money
     - ask: [is_active, year_signed, years, "draft_*", contract_history, height, weight, college, date_of_birth]
@@ -102,12 +106,12 @@ tables:
     - skip: [suffix, position_group, "ngs_*", "pff_*"]
       why: says who, not how much
   pbp:
-    - metric: [down, yardline_100, qb_dropback, qb_epa, cpoe, success, air_yards, xyac_mean_yardage, complete_pass, yards_after_catch, rush_attempt, pass_attempt, sack, qb_kneel, fixed_drive, fixed_drive_result, first_down, field_goal_result, touchdown, td_team, extra_point_result, two_point_conv_result]
-    - ready: [qtr, ydstogo, game_seconds_remaining, half_seconds_remaining, score_differential, posteam_score, defteam_score, play_type, desc, yards_gained, epa, wpa, incomplete_pass, interception, fumble_lost, pass_touchdown, rush_touchdown, penalty, shotgun, no_huddle, qb_scramble, kick_distance, "third_down_*", "fourth_down_*", drive_inside20, posteam, defteam]
-    - idea: [xpass, pass_oe, xyac_epa, xyac_median_yardage, xyac_success, xyac_fd, fg_prob]
-      what: passing more than expected, field goals over expected
+    - metric: [down, yardline_100, qb_dropback, qb_epa, cpoe, success, air_yards, xyac_mean_yardage, complete_pass, yards_after_catch, rush_attempt, pass_attempt, sack, qb_kneel, fixed_drive, fixed_drive_result, first_down, field_goal_result, touchdown, td_team, extra_point_result, two_point_conv_result, third_down_converted, third_down_failed, drive_inside20, no_huddle, pass_oe, fg_prob]
+    - ready: [qtr, ydstogo, game_seconds_remaining, half_seconds_remaining, score_differential, posteam_score, defteam_score, play_type, desc, yards_gained, epa, wpa, incomplete_pass, interception, fumble_lost, pass_touchdown, rush_touchdown, penalty, shotgun, qb_scramble, kick_distance, "third_down_*", "fourth_down_*", posteam, defteam]
+    - idea: [xpass, xyac_epa, xyac_median_yardage, xyac_success, xyac_fd]
+      what: catch-and-run value over expected
     - idea: ["drive_*", "series*"]
-      what: drive length and starting field position
+      what: drive length
     - idea: ["penalty_*", play_clock, time, "run_*", "pass_l*", goal_to_go]
       what: penalties by type, pace, and where runs and passes go
     - ask: [cp, wp, "*_wp", "vegas_*", "*_prob", ep, "air_*", "yac_*", "comp_*", "*_wp_post", "two_point_*", "extra_point_*", "kickoff_*", "punt_*", own_kickoff_recovery, own_kickoff_recovery_td, "fumble*", "*tackle*", safety, qb_hit, qb_spike, "return_*", field_goal_attempt, touchback, "first_down_*", "lateral_*", "replay_*", "defensive_*", passing_yards, receiving_yards, rushing_yards, special_teams_play, st_play_type, aborted_play, timeout, "*_timeouts_remaining", out_of_bounds, temp, wind, roof, surface, weather, home_opening_kickoff, "qb_hit*", tackled_for_loss]

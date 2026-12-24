@@ -192,37 +192,22 @@ exemplars:
   - id: t4_red_zone_td_rate
     tier: T4
     question: Which offenses were best in the red zone in 2024?
-    teaches: Red zone efficiency is touchdowns per TRIP, one row per drive that reached the 20,
-             not per play. drive_result = 'Touchdown' excludes defensive scores.
+    teaches: Touchdowns per TRIP, one per drive that reached the 20, not per play. To split it further,
+             take one row per drive of pbp_lite where drive_reached_red_zone, by drive_result.
     sql: |
-      WITH trips AS (
-          SELECT posteam, game_id, drive, any_value(drive_result) AS result
-          FROM pbp_lite
-          WHERE season = 2024 AND season_type = 'REG' AND drive_reached_red_zone
-            AND posteam IS NOT NULL
-          GROUP BY posteam, game_id, drive
-      )
-      SELECT posteam, count(*) AS trips,
-             count(*) FILTER (WHERE result = 'Touchdown') AS touchdowns,
-             round(100.0 * count(*) FILTER (WHERE result = 'Touchdown') / count(*), 1) AS td_pct
-      FROM trips GROUP BY posteam ORDER BY td_pct DESC LIMIT 10
-    expect: {posteam: 'BAL'}
+      SELECT team, games, round(red_zone_td_rate, 3) AS td_rate FROM team_season_stats
+      WHERE season = 2024 AND season_type = 'REG' ORDER BY td_rate DESC LIMIT 10
+    expect: {team: 'BAL'}
     min_rows: 5
 
   - id: t4_epa_per_play
     tier: T4
     question: Which quarterbacks had the best EPA per dropback in 2024?
-    teaches: EPA is per-play; average it, never sum it. Filter to dropbacks for QB rate stats.
+    teaches: EPA is per play. For a split of your own, average pbp_lite.epa over qb_dropback = 1; never sum it.
     sql: |
-      SELECT passer_player_name,
-             count(*) AS dropbacks,
-             round(avg(epa), 3) AS epa_per_dropback,
-             round(avg(success), 3) AS success_rate
-      FROM pbp_lite
-      WHERE season = 2024 AND season_type = 'REG'
-        AND passer_player_id IS NOT NULL AND epa IS NOT NULL
-      GROUP BY passer_player_name
-      HAVING count(*) >= 300
+      SELECT player_display_name, dropbacks, round(epa_per_dropback, 3) AS epa_per_dropback
+      FROM player_season_stats
+      WHERE season = 2024 AND season_type = 'REG' AND dropbacks >= 300
       ORDER BY epa_per_dropback DESC
       LIMIT 10
     min_rows: 5

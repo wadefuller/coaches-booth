@@ -225,3 +225,12 @@ def test_shared_links_only_work_on_the_live_site():
     page = web.PAGE.read_text()
     live, installed = page.split("if (LIVE) {\n  const a")[1].split("} else get(")
     assert 'get("q")' in live and 'get("q")' not in installed
+
+
+def test_questions_to_ask_next_leave_the_answer():
+    said = "Josh Allen has 25.\n\n<next>Compare Josh Allen and Joe Burrow | Show Josh Allen week by week</next>"
+    ask, done = web.translate(_stream({"type": "result", "result": said, "session_id": "s"}))
+    assert ask == {"type": "next", "questions": ["Compare Josh Allen and Joe Burrow", "Show Josh Allen week by week"]}
+    assert done["text"] == "Josh Allen has 25."
+    # Cut off, or left out: still a clean answer.
+    assert [e["type"] for e in web.translate(_stream({"type": "result", "result": "Hi.\n<next>", "session_id": "s"}))] == ["done"]

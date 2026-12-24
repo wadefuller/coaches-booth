@@ -333,6 +333,8 @@ SHORT_NAMES = {"average_pass_depth": "air yards per attempt", "average_depth_of_
                "yards_per_route_vs_zone": "yards per route run against zone coverage",
                "time_to_throw": "average time to throw", "separation": "average separation",
                "turnover_worthy_rate": "turnover-worthy throw rate", "yac_over_expected": "yards after catch over expected",
+               "red_zone_td_rate": "red zone touchdown rate", "starting_field_position": "average starting field position",
+               "pass_rate_over_expected": "pass rate over expected", "no_huddle_rate": "no-huddle rate",
                "points_for": "points scored", "points_against": "points allowed"}
 OTHER_SIDE = 30  # a rate from the other side of a player's game, such as a QB's runs
 

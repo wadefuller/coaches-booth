@@ -68,6 +68,14 @@ gaps:
   routes_vs_zone: [1999, 2017]
   drops: [1999, 2017]
   drop_rate: [1999, 2017]
+  coverage_targets: [1999, 2017]
+  passer_rating_allowed: [1999, 2017]
+  yards_allowed_per_target: [1999, 2017]
+  completion_rate_allowed: [1999, 2017]
+  cap_hit: [1999, 2012]
+  pass_rate_over_expected: [1999, 2005]
+  no_huddle_rate: [1999, 2005]
+  screen_rate: [1999, 2021]
 
 # Published once a season is over, so the current one is empty until then.
 after_season: [routes, dropbacks_vs_man, dropbacks_vs_zone, routes_vs_man, routes_vs_zone]
@@ -158,19 +166,19 @@ metrics:
     volume: targets
     minimum: 50
   - id: average_pass_depth
-    synonyms: [average depth of throw, quarterback aDOT, air yards per attempt, intended air yards per attempt]
-    definition: Passing air yards over pass attempts. Throwaways count as attempts, so sites that drop them read a little higher.
+    synonyms: [quarterback aDOT, air yards per attempt]
+    definition: Passing air yards over pass attempts. Throwaways count, so some sites read a little higher.
     from: player_season_stats
     sql: passing_air_yards / nullif(attempts, 0)
     volume: attempts
     minimum: 200
   - id: deep_throws
-    synonyms: [deep balls, deep passes, deep attempts, deep shots]
+    synonyms: [deep balls, deep shots]
     definition: Passes thrown 20 or more yards past the line of scrimmage, complete or not. `passing_20` is different, completions that gained 20.
     from: player_season_stats
     sql: passing_deep_attempts
   - id: deep_throw_rate
-    synonyms: [deep throw rate, deep ball rate, deep pass rate, deep attempt rate]
+    synonyms: [deep throw rate, deep ball rate]
     definition: Share of pass attempts thrown 20 or more yards past the line of scrimmage.
     from: player_season_stats
     sql: passing_deep_attempts / nullif(attempts, 0)
@@ -183,7 +191,7 @@ metrics:
     from: player_season_stats
     sql: rushing_10
   - id: long_run_rate
-    synonyms: [long run rate, explosive run rate, explosive rush rate, big run rate]
+    synonyms: [long run rate, explosive run rate]
     definition: Share of carries that gained 10 or more yards.
     from: player_season_stats
     sql: rushing_10 / nullif(carries, 0)
@@ -243,7 +251,7 @@ metrics:
     family: other
   - id: yards_per_route_run
     synonyms: [YPRR, yards per route]
-    definition: Receiving yards per route, for receivers and tight ends. A route is a pass play he was on the field for, an estimate that includes the odd play he stayed in to block, so it reads a little lower than sites that chart routes.
+    definition: Receiving yards per route, for receivers and tight ends. A route is a pass play he was on the field for even if he blocked, so it reads a little lower than sites that chart routes.
     from: player_season_stats
     sql: yards_per_route_run
     volume: routes
@@ -259,13 +267,13 @@ metrics:
     minimum: 200
     family: WR/TE
   - id: red_zone_targets
-    synonyms: [red zone targets, targets in the red zone, targets inside the 20]
+    synonyms: [red zone targets, targets inside the 20]
     definition: Passes thrown to a player with the ball at or inside the opponent's 20.
     from: player_season_stats
     sql: red_zone_targets
     family: WR/TE
   - id: carries_inside_5
-    synonyms: [carries inside the 5, goal line carries, inside-5 carries]
+    synonyms: [carries inside the 5, goal line carries]
     definition: Carries with the ball at or inside the opponent's 5. Kneel-downs don't count.
     from: player_season_stats
     sql: carries_inside_5
@@ -288,8 +296,8 @@ metrics:
     minimum: 200
     family: QB
   - id: epa_per_dropback
-    synonyms: [EPA per dropback, EPA per play (quarterback), quarterback efficiency]
-    definition: Expected points added per dropback, counting throws, sacks and scrambles. EPA is how much a play helped the team's chance to score, in points.
+    synonyms: [EPA per play (quarterback), quarterback efficiency]
+    definition: Expected points added per dropback, counting throws, sacks and scrambles. EPA is a play's worth in points.
     from: player_season_stats
     sql: epa_per_dropback
     volume: dropbacks
@@ -327,7 +335,7 @@ metrics:
     family: QB
   - id: bad_throw_rate
     synonyms: [bad throw rate, off-target rate, poor throw percentage]
-    definition: Share of pass attempts Pro Football Reference charted as poor throws. Throwaways count as attempts, so its own page reads a little higher. Holiday games it never charted are left out.
+    definition: Share of pass attempts Pro Football Reference charted as poor throws. Throwaways count, so its own page reads a little higher. Holiday games it never charted are left out.
     from: player_season_stats
     sql: bad_throw_rate
     volume: attempts
@@ -355,7 +363,7 @@ metrics:
     family: WR/TE
   - id: yac_over_expected
     synonyms: [YAC over expected, yards after catch over expected]
-    definition: Yards after the catch minus what an average player gets from the same catch, per catch, by nflverse's play-by-play model. Next Gen Stats has its own version that reads higher.
+    definition: Yards after the catch minus what an average player gets from the same catch, per catch, by nflverse's play-by-play model.
     from: player_season_stats
     sql: yac_over_expected
     volume: receptions
@@ -525,5 +533,94 @@ metrics:
     definition: Share of an offense's runs and dropbacks with a player in motion, charted by FTN.
     from: team_season_stats
     sql: motion_rate
+    percent: true
+    family: team
+  - id: passer_rating_allowed
+    synonyms: [passer rating against, best cover corner, best in coverage]
+    definition: Passer rating on throws at a defender, charted by Pro Football Reference.
+    from: player_season_stats
+    sql: passer_rating_allowed
+    volume: coverage_targets
+    minimum: 50
+    low: true
+    family: DEF
+  - id: yards_allowed_per_target
+    synonyms: [yards per target allowed]
+    definition: Yards given up per throw at a defender, charted by Pro Football Reference.
+    from: player_season_stats
+    sql: yards_allowed_per_target
+    volume: coverage_targets
+    minimum: 50
+    low: true
+    family: DEF
+  - id: completion_rate_allowed
+    synonyms: [completion percentage allowed]
+    definition: Share of throws at a defender that were caught, charted by Pro Football Reference.
+    from: player_season_stats
+    sql: completion_rate_allowed
+    volume: coverage_targets
+    minimum: 50
+    percent: true
+    low: true
+    family: DEF
+  - id: field_goals_over_expected
+    synonyms: [fgoe, kicks over expected]
+    definition: Field goals made beyond what an average kicker would from the same spots.
+    from: player_season_stats
+    sql: field_goals_over_expected
+    family: other
+  - id: cap_hit
+    synonyms: [salary cap hit, most expensive player]
+    definition: Salary cap charge in $ millions, from Over The Cap. Players who appeared in a game; contract_years has everyone.
+    from: player_season_stats
+    sql: cap_hit
+    family: other
+  - id: third_down_rate
+    synonyms: [third down conversion rate]
+    definition: Share of third downs an offense converted.
+    from: team_season_stats
+    sql: third_down_rate
+    percent: true
+    family: team
+  - id: third_down_rate_allowed
+    synonyms: [third down defense]
+    definition: Share of third downs a defense let opponents convert.
+    from: team_season_stats
+    sql: third_down_rate_allowed
+    percent: true
+    low: true
+    family: team
+  - id: red_zone_td_rate
+    synonyms: [red zone efficiency, red zone offense]
+    definition: Share of drives inside the 20 that ended in a touchdown.
+    from: team_season_stats
+    sql: red_zone_td_rate
+    percent: true
+    family: team
+  - id: starting_field_position
+    synonyms: [average starting field position]
+    definition: Where an average drive began, in yards from the offense's own goal line.
+    from: team_season_stats
+    sql: starting_field_position
+    family: team
+  - id: pass_rate_over_expected
+    synonyms: [proe, pass-heavy teams]
+    definition: How much more often a team passed than the down, distance and score called for.
+    from: team_season_stats
+    sql: pass_rate_over_expected
+    percent: true
+    family: team
+  - id: screen_rate
+    synonyms: [screen pass rate]
+    definition: Share of dropbacks that were screens, charted by FTN.
+    from: team_season_stats
+    sql: screen_rate
+    percent: true
+    family: team
+  - id: no_huddle_rate
+    synonyms: [hurry-up rate]
+    definition: Share of runs and dropbacks without a huddle.
+    from: team_season_stats
+    sql: no_huddle_rate
     percent: true
     family: team

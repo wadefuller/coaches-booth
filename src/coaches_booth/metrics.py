@@ -126,19 +126,33 @@ def _where(m: Metric) -> str:
     return sql if m.relation == "player_season_stats" else f"{sql} from `{m.relation}`".strip()
 
 
+def _short(text: str) -> str:
+    """A definition without what the table's introduction already says."""
+    for long, brief in ((", charted by Pro Football Reference", " (PFR)"), ("Pro Football Reference", "PFR"), (", charted by FTN", " (FTN)"),
+                        ("from Next Gen Stats tracking", "from NGS"),
+                        (" Regular season only.", ""), (", regular season only", ""),
+                        (" Holiday games it never charted are left out.", ""),
+                        (", and a few holiday games a year were never charted", ""),
+                        (" A few holiday games a year were never charted, so a total can miss a game.", "")):
+        text = text.replace(long, brief)
+    return text
+
+
 def render() -> str:
     """The prompt section."""
     defaults, items = load()
     out = ["Use these meanings unless the question says otherwise.", ""]
     out += [f"- {d}" for d in defaults]
     out += ["", "Metrics come from `player_season_stats` unless the SQL cell names another view. "
-            "An empty SQL cell means the column has the metric's name.", "",
+            "An empty SQL cell means the column has the metric's name. PFR is Pro Football Reference, which "
+            "skipped a few holiday games a year; rates leave those out. NGS is Next Gen Stats tracking, regular "
+            "season only. *Low* means lower is better, and *2018+* that the numbers start in 2018.", "",
             "| metric | people say | meaning | SQL | min. volume |",
             "| --- | --- | --- | --- | --- |"]
     out += [
-        f"| {m.id} | {', '.join(s for s in m.synonyms if s != m.id.replace('_', ' '))} | {m.definition}"
-        f"{' Lower is better.' if m.low else ''}"
-        f"{f' **{_since(m)}**' if m.missing else ''} | {_where(m)} | {m.qualifier or ''} |"
+        f"| {m.id} | {', '.join(s for s in m.synonyms if s != m.id.replace('_', ' '))} | {_short(m.definition)}"
+        f"{' *Low.*' if m.low else ''}"
+        f"{' ' + re.sub(r'^Starts (.*)[.]$', r'*\1+.*', _since(m)) if m.missing else ''} | {_where(m)} | {m.qualifier or ''} |"
         for m in items
     ]
     return "\n".join(out)

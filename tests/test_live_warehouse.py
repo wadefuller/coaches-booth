@@ -263,3 +263,41 @@ def test_charting_splits_match_their_source(con):
               FROM pfr_pass_week WHERE game_type = 'REG' GROUP BY ALL) w ON w.pfr_player_id = p.pfr_id AND w.season = s.season
         WHERE s.season_type = 'REG' AND s.attempts >= 300""")[0]
     assert off < 0.02
+
+
+def test_situational_and_coverage_stats_match_their_source(con):
+    q = lambda s: con.execute(s).fetchone()  # noqa: E731
+    # The Eagles' 2024 media guide: 98 of 235. StatMuse: Tampa Bay led at 50.9%.
+    assert round(q("""SELECT third_down_rate FROM team_season_stats
+        WHERE season = 2024 AND season_type = 'REG' AND team = 'PHI'""")[0], 4) == round(98 / 235, 4)
+    assert q("""SELECT team, round(third_down_rate, 3) FROM team_season_stats
+        WHERE season = 2024 AND season_type = 'REG' ORDER BY 2 DESC LIMIT 1""") == ("TB", 0.509)
+    # A third down one team converts, another allowed.
+    made, given = q("SELECT sum(thirds_made), sum(thirds_given) FROM season_counts WHERE season = 2024")
+    assert made == given > 2500
+    ours, theirs = q("""SELECT (SELECT sum(coverage_targets) FROM player_season_stats WHERE season >= 2018),
+        (SELECT sum(def_targets) FROM pfr_def_week)""")
+    assert 0.97 * theirs < ours <= theirs
+    # The feed works out a rating per game; ours for a one-game season must match it.
+    n, off = q("""SELECT count(*), max(abs(s.passer_rating_allowed - w.def_passer_rating_allowed)) FROM player_season_stats s
+        JOIN players p ON p.gsis_id = s.player_id
+        JOIN (SELECT * FROM pfr_def_week WHERE game_type != 'REG' QUALIFY count(*) OVER (PARTITION BY pfr_player_id, season) = 1) w
+          ON w.pfr_player_id = p.pfr_id AND w.season = s.season
+        WHERE s.season_type = 'POST' AND s.coverage_targets >= 3""")
+    assert n > 200 and off < 0.1
+    low, high = q("SELECT min(starting_field_position), max(starting_field_position) FROM team_season_stats WHERE season_type = 'REG'")
+    assert 22 < low and high < 42
+    # The kick model is fair on average: the league as a whole is near zero per try.
+    assert abs(q("""SELECT sum(field_goals_over_expected) / sum(fg_att) FROM player_season_stats WHERE season >= 2010""")[0]) < 0.02
+
+
+def test_cap_hits_come_once_per_player(con):
+    """Each contract repeats a career of cap hits; counting them all would double the best-paid."""
+    off = con.execute("""SELECT max(abs(s.cap_hit - y.cap)) FROM player_season_stats s
+        JOIN (SELECT gsis_id, cap_year, sum(cap_number) AS cap FROM contract_years GROUP BY ALL) y
+          ON y.gsis_id = s.player_id AND y.cap_year = s.season WHERE s.cap_hit IS NOT NULL""").fetchone()[0]
+    top = con.execute("SELECT max(cap_hit) FROM player_season_stats WHERE season = 2024").fetchone()[0]
+    assert off < 1e-6 and 40 < top < 70
+    known, regulars = con.execute("""SELECT count(cap_hit), count(*) FROM player_season_stats
+        WHERE season_type = 'REG' AND season >= 2013 AND (attempts >= 200 OR carries >= 100 OR targets >= 50)""").fetchone()
+    assert known / regulars > 0.98

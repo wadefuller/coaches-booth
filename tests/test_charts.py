@@ -39,6 +39,11 @@ def test_it_opens_on_the_stat_you_asked_about():
     assert run("chartable(...args)", cols, rows, "", "How have the Lions done?")["first"] == 2
 
 
+def test_short_headers_match_the_question():
+    cols, rows = ["Season", "Rush TD", "Total TD", "Rush Yds"], [["2024", "14", "15", "1,456"], ["2025", "7", "11", "1,478"], ["2026", "7", "9", "1,219"]]
+    assert run("chartable(...args)", cols, rows, "", "How many touchdowns does Bijan Robinson have?")["first"] == 1
+
+
 def test_a_player_who_changed_teams_still_gets_a_chart():
     teams = ["MIN", "LV", "LV", "NE", "NE", "NE", "TEN/MIN/NE", "SF"]
     assert chartable(["Season", "Team", "Rec yds"], [[str(2004 + i), t, str(500 + i)] for i, t in enumerate(teams)])
@@ -80,3 +85,53 @@ def test_a_2x2_places_every_row_and_shows_rates_as_percents():
          "rows": [["Drake Maye", "NE", "10", "0.656", "9.043", "high on both"], ["Kyle Van Noy", "BAL", "9", "0.6", "NULL", ""]],
          "grid": {"x": {"col": "completion_percentage", "percent": True}, "y": {"col": "average_pass_depth", "percent": False}}}
     assert run("points(...args)", d) == [{"x": 65.6, "y": 9.043, "name": "Drake Maye", "tag": "Maye", "note": "NE, 10 games"}]
+
+
+def rankable(cols, rows, asked=""):
+    return run("rankable(...args)", cols, rows, asked)
+
+
+def test_a_ranking_becomes_bars():
+    got = rankable(["Rank", "Player", "Team", "Games", "Cap hit"],
+                   [["1", "Matthew Stafford", "LA", "14", "$48.3M"], ["2", "Justin Herbert", "LAC", "14", "$46.3M"], ["3", "Josh Allen", "BUF", "13", "–"]])
+    assert got["names"] == ["Matthew Stafford", "Justin Herbert", "Josh Allen"] and got["hot"] == -1  # a short list lights up the leader
+    assert [p["y"] for p in got["series"][0]["points"]] == [48.3, 46.3, None] and got["notes"][0] == "LA, 14 games"
+
+
+def test_a_ranking_opens_on_the_stat_it_is_sorted_by():
+    cols = ["Player", "Sacks", "Pressures"]
+    rows = [["A Bee", "9", "50"], ["C Dee", "12", "44"], ["E Eff", "3", "40"]]
+    assert rankable(cols, rows)["first"] == 1
+    assert rankable(cols, rows, "who has the most sacks?")["first"] == 1
+    mixed = [["A Bee", "9", "50"], ["C Dee", "12", "44"], ["E Eff", "3", "60"]]
+    assert rankable(cols, mixed, "who has the most sacks?")["first"] == 0
+    third = [["Will Anderson Jr.", "8.5", "11.0"], ["Myles Garrett", "7.0", "14.0"], ["T.J. Watt", "6.5", "11.5"]]
+    assert rankable(["Player", "3rd-down sacks", "Total sacks"], third, "Who had the most sacks on third down?")["first"] == 0
+
+
+def test_the_same_player_twice_is_told_apart_by_season():
+    got = rankable(["Rank", "Player", "Season", "Yards"], [["1", "Drew Brees", "2011", "5,476"], ["2", "Drew Brees", "2016", "5,208"]])
+    assert got["names"] == ["Drew Brees, 2011", "Drew Brees, 2016"]
+
+
+def test_the_player_asked_about_stands_out():
+    rows = [["17", "Kareem Hunt", "170.1"], ["18", "**D'Andre Swift**", "166.8"], ["19", "Ronald Jones", "163.6"]]
+    assert rankable(["Rank", "Player", "Points"], rows)["hot"] == 1
+
+
+@pytest.mark.parametrize("cols, rows", [
+    (["Stat", "Josh Allen", "Joe Burrow"], [["Passing yards", "3,377", "4,016"], ["Touchdowns", "25", "32"]]),  # yards beside touchdowns
+    (["Player", "Team"], [["A Bee", "BUF"], ["C Dee", "NYJ"]]),
+    (["Player", "Value"], [["A Bee", "45%"], ["C Dee", "12"]]),  # two units
+    (["Player", "Yards"], [["A Bee", "45"], ["A Bee", "12"]]),  # which is which?
+])
+def test_tables_that_are_not_rankings_are_left_alone(cols, rows):
+    assert rankable(cols, rows) is None
+
+
+def test_two_players_share_one_chart():
+    rows = [["2024", "3,731", "3,928"], ["2025", "3,668", "3,587"], ["2026", "3,377", "3,550"]]
+    assert chartable(["Season", "Josh Allen", "Patrick Mahomes"], rows)["together"]
+    assert chartable(["Season", "Cooper Kupp", "A.J. Brown", "Amon-Ra St. Brown"], [r + ["900"] for r in rows])["together"]
+    assert "together" not in chartable(["Season", "Yards", "Attempts"], rows)
+    assert "together" not in chartable(["Season", "Pass Yds", "Rush Yds"], rows)

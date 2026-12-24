@@ -138,6 +138,8 @@ def create_season_counts(con: duckdb.DuckDBPyConnection) -> None:
       provider from 2023 calls more plays man, and a season arrives after it ends.
     * Drives leave out ones that were only kneel-downs or a return. Points are the
       offense's own: touchdowns, conversions and field goals.
+    * Coverage numbers name the nearest defender on a throw, by Pro Football
+      Reference, 2018+. Huddles were barely recorded before 2006.
     """
     con.execute("""
         CREATE OR REPLACE TABLE season_counts AS
@@ -151,7 +153,8 @@ def create_season_counts(con: duckdb.DuckDBPyConnection) -> None:
         ), drives AS (
             SELECT season, season_type, any_value(canon_team(posteam)) FILTER (WHERE down IS NOT NULL) AS team,
                    any_value(canon_team(defteam)) FILTER (WHERE down IS NOT NULL) AS against,
-                   any_value(fixed_drive_result) AS result, max(first_down) AS moved,
+                   any_value(fixed_drive_result) AS result, max(first_down) AS moved, max(drive_inside20) = 1 AS red_zone,
+                   arg_min(yardline_100, play_id) FILTER (WHERE down IS NOT NULL) AS start_at,
                    count(*) FILTER (WHERE down IS NOT NULL AND qb_kneel = 0 AND (pass_attempt = 1 OR rush_attempt = 1)) AS snaps,
                    sum(CASE WHEN touchdown = 1 AND td_team = posteam THEN 6 ELSE 0 END
                        + CASE WHEN field_goal_result = 'made' THEN 3 ELSE 0 END
@@ -250,7 +253,7 @@ def create_season_counts(con: duckdb.DuckDBPyConnection) -> None:
             FROM ngs_rushing WHERE week = 0
             UNION ALL BY NAME
             SELECT coalesce(p.passer_player_id, p.rusher_player_id) AS player_id, p.team, p.season, p.season_type,
-                   count(*) AS charted_db, count(*) FILTER (WHERE f.is_play_action) AS play_action,
+                   count(*) AS charted_db, count(*) FILTER (WHERE f.is_play_action) AS play_action, count(*) FILTER (WHERE f.is_screen_pass) AS screens,
                    count(*) FILTER (WHERE f.n_blitzers > 0) AS blitzed,
                    sum(p.qb_epa) FILTER (WHERE f.n_blitzers > 0) AS blitz_epa
             FROM ftn_charting f JOIN plays p ON p.game_id = f.nflverse_game_id AND p.play_id = f.nflverse_play_id
@@ -299,6 +302,33 @@ def create_season_counts(con: duckdb.DuckDBPyConnection) -> None:
             SELECT NULL AS player_id, against AS team, season, season_type, count(*) AS drives_faced, sum(points) AS drive_points_against
             FROM drives GROUP BY ALL
             UNION ALL BY NAME
+            SELECT i.gsis_id AS player_id, canon_team(w.team) AS team, w.season, CASE WHEN w.game_type = 'REG' THEN 'REG' ELSE 'POST' END AS season_type,
+                   sum(w.def_targets) AS cover_targets, sum(w.def_completions_allowed) AS cover_caught, sum(coalesce(w.def_yards_allowed, 0)) AS cover_yards,
+                   sum(coalesce(w.def_receiving_td_allowed, 0)) AS cover_tds, sum(w.def_ints) AS cover_ints
+            FROM pfr_def_week w JOIN players i ON i.pfr_id = w.pfr_player_id GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT gsis_id AS player_id, NULL AS team, cap_year AS season, 'REG' AS season_type, sum(cap_number) AS cap
+            FROM contract_years WHERE gsis_id IS NOT NULL AND cap_year >= 2013 GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT kicker_player_id AS player_id, canon_team(posteam) AS team, season, season_type,
+                   sum((field_goal_result = 'made')::INT - fg_prob) AS kicks_extra
+            FROM pbp WHERE field_goal_attempt = 1 GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT NULL AS player_id, team, season, season_type,
+                   sum(third_down_converted) AS thirds_made, sum(third_down_converted + third_down_failed) AS thirds,
+                   sum(pass_oe) / 100 AS pass_extra, count(pass_oe) AS pass_calls,
+                   count(*) FILTER (WHERE season >= 2006 AND no_huddle = 1 AND (qb_dropback = 1 OR rush_attempt = 1)) AS hurried,
+                   count(*) FILTER (WHERE season >= 2006 AND (qb_dropback = 1 OR rush_attempt = 1)) AS hurry_plays
+            FROM plays GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT NULL AS player_id, canon_team(defteam) AS team, season, season_type,
+                   sum(third_down_converted) AS thirds_given, sum(third_down_converted + third_down_failed) AS thirds_faced
+            FROM plays GROUP BY ALL
+            UNION ALL BY NAME
+            SELECT NULL AS player_id, team, season, season_type, count(*) FILTER (WHERE red_zone) AS trips,
+                   count(*) FILTER (WHERE red_zone AND result = 'Touchdown') AS trip_tds, sum(100 - start_at) AS start_yards
+            FROM drives GROUP BY ALL
+            UNION ALL BY NAME
             SELECT player_id, canon_team(team) AS team, season, season_type,
                    sum(team_targets) AS team_targets, sum(team_air) AS team_air
             FROM (SELECT player_id, team, season, season_type,
@@ -327,8 +357,14 @@ def create_season_counts(con: duckdb.DuckDBPyConnection) -> None:
                sum(pressure_db) AS pressure_db, sum(drops) AS drops, sum(drop_tries) AS drop_tries,
                sum(drives) AS drives, sum(drive_points) AS drive_points, sum(three_outs) AS three_outs,
                sum(drives_faced) AS drives_faced, sum(drive_points_against) AS drive_points_against, sum(man_routes) AS man_routes,
-               sum(man_yards) AS man_yards, sum(zone_routes) AS zone_routes, sum(zone_yards) AS zone_yards
-        FROM parts WHERE team IS NOT NULL GROUP BY ALL""")
+               sum(man_yards) AS man_yards, sum(zone_routes) AS zone_routes, sum(zone_yards) AS zone_yards,
+               sum(cover_targets) AS cover_targets, sum(cover_caught) AS cover_caught, sum(cover_yards) AS cover_yards,
+               sum(cover_tds) AS cover_tds, sum(cover_ints) AS cover_ints, sum(kicks_extra) AS kicks_extra,
+               sum(thirds_made) AS thirds_made, sum(thirds) AS thirds, sum(pass_extra) AS pass_extra,
+               sum(pass_calls) AS pass_calls, sum(hurried) AS hurried, sum(hurry_plays) AS hurry_plays,
+               sum(thirds_given) AS thirds_given, sum(thirds_faced) AS thirds_faced, sum(trips) AS trips,
+               sum(trip_tds) AS trip_tds, sum(start_yards) AS start_yards, sum(screens) AS screens, sum(cap) AS cap
+        FROM parts WHERE team IS NOT NULL OR cap IS NOT NULL GROUP BY ALL""")
 
 
 # Counted plays that read the same for a player and for a team.
@@ -359,7 +395,15 @@ _COUNTED = """sum(deep)::BIGINT AS passing_deep_attempts,
                    sum(drops)::BIGINT AS drops,
                    sum(drops) / nullif(sum(drop_tries), 0) AS drop_rate,
                    sum(contested)::BIGINT AS contested_targets,
-                   sum(contested_caught) / nullif(sum(contested), 0) AS contested_catch_rate"""
+                   sum(contested_caught) / nullif(sum(contested), 0) AS contested_catch_rate,
+                   sum(cover_targets)::BIGINT AS coverage_targets,
+                   sum(cover_yards) / nullif(sum(cover_targets), 0) AS yards_allowed_per_target,
+                   sum(cover_caught) / nullif(sum(cover_targets), 0) AS completion_rate_allowed,
+                   100 / 6 * (greatest(0, least(2.375, (sum(cover_caught) / nullif(sum(cover_targets), 0) - .3) * 5))
+                       + greatest(0, least(2.375, (sum(cover_yards) / nullif(sum(cover_targets), 0) - 3) / 4))
+                       + greatest(0, least(2.375, sum(cover_tds) / nullif(sum(cover_targets), 0) * 20))
+                       + greatest(0, least(2.375, 2.375 - sum(cover_ints) / nullif(sum(cover_targets), 0) * 25))) + 0 * sum(cover_targets) / nullif(sum(cover_targets), 0) AS passer_rating_allowed,
+                   sum(kicks_extra) AS field_goals_over_expected"""
 
 # Stats of a whole offense or defense.
 _TEAM_COUNTED = """sum(drives)::BIGINT AS drives,
@@ -367,7 +411,14 @@ _TEAM_COUNTED = """sum(drives)::BIGINT AS drives,
                    sum(drive_points_against) / nullif(sum(drives_faced), 0) AS points_allowed_per_drive,
                    sum(three_outs) / nullif(sum(drives), 0) AS three_and_out_rate,
                    sum(blitzes) / nullif(sum(faced_db), 0) AS blitz_rate,
-                   sum(motion) / nullif(sum(charted_plays), 0) AS motion_rate"""
+                   sum(motion) / nullif(sum(charted_plays), 0) AS motion_rate,
+                   sum(thirds_made) / nullif(sum(thirds), 0) AS third_down_rate,
+                   sum(thirds_given) / nullif(sum(thirds_faced), 0) AS third_down_rate_allowed,
+                   sum(trip_tds) / nullif(sum(trips), 0) AS red_zone_td_rate,
+                   sum(start_yards) / nullif(sum(drives), 0) AS starting_field_position,
+                   sum(pass_extra) / nullif(sum(pass_calls), 0) AS pass_rate_over_expected,
+                   sum(screens) / nullif(sum(charted_db), 0) AS screen_rate,
+                   sum(hurried) / nullif(sum(hurry_plays), 0) AS no_huddle_rate"""
 
 
 def create_player_season_stats(con: duckdb.DuckDBPyConnection) -> None:
@@ -400,6 +451,7 @@ def create_player_season_stats(con: duckdb.DuckDBPyConnection) -> None:
                           sum(throw_time) / nullif(sum(throw_timed), 0) AS time_to_throw,
                           sum(open_yards) / nullif(sum(open_targets), 0) AS separation,
                           sum(extra_yards) / nullif(sum(extra_carries), 0) AS rushing_yards_over_expected_per_carry,
+                          sum(cap) AS cap_hit,
                           sum(routes)::BIGINT AS routes,
                           nullif(sum(man_routes), 0)::BIGINT AS routes_vs_man,
                           coalesce(sum(man_yards), 0) / nullif(sum(man_routes), 0) AS yards_per_route_vs_man,
@@ -675,12 +727,12 @@ def create_fantasy_finishes(con: duckdb.DuckDBPyConnection) -> None:
 BUILDERS = (
     create_game_results,
     create_player_season_position,
+    create_contract_years,
     create_season_counts,
     create_player_season_stats,
     create_team_season_stats,
     create_player_game_log,
     create_pbp_lite,
-    create_contract_years,
     create_fantasy_weekly,
     create_fantasy_finishes,
 )

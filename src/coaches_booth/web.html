@@ -10,7 +10,7 @@
    themes. Only the answer sheet follows light and dark. */
 :root{color-scheme:light dark;--night:#0c2f3a;--chalk:#fff8ec;--coral:#ff7a4d;--turf:#1c6641;--turf2:#227449;
 --sheet:light-dark(#fff,#0d242b);--ink:light-dark(#0c2a32,#f3efe5);--soft:light-dark(#4f666b,#a3b6b8);
---line:light-dark(#d9e1df,#26434b);--well:light-dark(#eff4f1,#143039);--bar:light-dark(#ffd3c1,#7a3a26);--mark:light-dark(#cf4a1c,#ff7a4d);--dim:light-dark(#e3ab95,#8f4a35);--bad:light-dark(#b3261e,#ffb4a4);--focus:light-dark(#0b5cad,#9fd0ff);
+--line:light-dark(#d9e1df,#26434b);--well:light-dark(#eff4f1,#143039);--bar:light-dark(#ffd3c1,#7a3a26);--mark:light-dark(#cf4a1c,#ff7a4d);--dim:light-dark(#e3ab95,#8f4a35);--two:light-dark(#1470c9,#4a94e6);--three:light-dark(#00875a,#1fa574);--bad:light-dark(#b3261e,#ffb4a4);--focus:light-dark(#0b5cad,#9fd0ff);
 --cond:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",sans-serif;--text:"Avenir Next","Segoe UI",system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
@@ -125,6 +125,11 @@ code{font:14px ui-monospace,Menlo,monospace;background:var(--well);padding:1px 5
 .picks{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .picks button{background:var(--well);border:2px solid transparent;border-radius:8px;min-height:40px;padding:0 13px;font-size:15px;font-weight:600;color:var(--ink)}
 .picks button:hover{border-color:var(--soft)}.picks button[aria-pressed=true]{background:var(--ink);color:var(--sheet)}
+.key{display:flex;flex-wrap:wrap;gap:4px 20px;margin:-2px 0 10px;font-size:15px;font-weight:600}.key i{display:inline-block;width:18px;height:4px;border-radius:2px;margin-inline-end:8px;vertical-align:middle}
+.chart+.fold{margin:-8px 0 24px}.fold .scroll{margin:0;padding:0 20px 16px}
+.next{margin-top:30px}.next h3{font:700 25px/1.2 var(--cond);margin:0 0 12px}.next div{display:flex;flex-wrap:wrap;gap:10px}
+.next button{background:none;border:2px solid var(--ink);border-radius:24px;min-height:44px;padding:8px 18px;text-align:start;line-height:1.3;font-weight:600;color:var(--ink)}
+.next button:hover{background:var(--ink);color:var(--sheet)}
 .plot{position:relative}.plot svg{display:block;touch-action:pan-y;font:13px var(--text);font-variant-numeric:tabular-nums;border-radius:4px}
 .plot text{fill:var(--soft)}.plot .val{fill:var(--ink);font-weight:600}
 .plot .corner{font-style:italic}.plot .dot{font-size:12px;fill:var(--ink);stroke:var(--sheet);stroke-width:3px;paint-order:stroke;stroke-linejoin:round}
@@ -320,15 +325,15 @@ const save = () => {
   // Storage can be full or blocked; the page still works without history.
   try { localStorage.setItem(KEY, JSON.stringify(threads)); } catch {}
 };
-const isNum = s => /^[-+]?[$]?[\d,]*\.?\d+%?$/.test(String(s).replace(/\*\*/g, "").trim());
+const isNum = s => /^[-+]?[$]?[\d,]*\.?\d+[%M]?$/.test(String(s).replace(/\*\*/g, "").trim());
 
-function table(cols, rows) {
+function table(cols, rows, plain) {
   const wrap = el("div", "scroll"), t = el("table"), head = t.createTHead().insertRow(), body = t.createTBody();
   // The last figure in a ranking also gets a bar, drawn from zero.
-  const worth = r => { const s = String(r ?? "").replace(/[*,%$]/g, "").trim(); return s && isFinite(s) ? +s : null; };
+  const worth = figure;
   const num = cols.map((_, i) => rows.length > 0 && rows.every(r => !r[i] || r[i] === "NULL" || r[i] === "–" || isNum(r[i])));
   const last = cols.length - 1, vals = rows.map(r => worth(r[last])), most = Math.max(...vals);
-  const bars = num[last] && rows.length > 2 && most > 0 && vals.every(v => v === null || v >= 0) && !/rank|rnk|season|year|week|^#/i.test(cols[last]);
+  const bars = !plain && num[last] && rows.length > 2 && most > 0 && vals.every(v => v === null || v >= 0) && !/rank|rnk|season|year|week|^#/i.test(cols[last]);
   cols.forEach((c, i) => { const h = el("th", num[i] ? "n" : ""); inline(h, c); head.append(h); });
   // The bright bar goes to the row in bold, or to the top one.
   const bold = rows.filter(r => /^\*\*.*\*\*$/.test(r[0]) || /^\*\*.*\*\*$/.test(r[1])), hot = bold.length === 1 ? bold[0] : rows[0];
@@ -346,7 +351,7 @@ function table(cols, rows) {
 // -- charts --
 // A table with one row per season or week can also be drawn. The chart is made
 // from the table's own cells, so the two can't disagree.
-const figure = s => { s = String(s ?? "").replace(/[*,%$]/g, "").trim(); return s && isFinite(s) ? +s : null; };
+const figure = s => { s = String(s ?? "").replace(/[*,%$]/g, "").trim().replace(/(\d)M$/, "$1"); return s && isFinite(s) ? +s : null; };
 const NAMES = /player|name|leader|\bqb\b|quarterback|back|receiver|kicker|rookie|winner|champion|coach/i;
 function chartable(cols, rows, text = "", asked = "") {
   const bare = s => String(s ?? "").replace(/\*\*/g, "").trim(), by = /^(?:season|year)$/i.test(bare(cols[0])) ? "season" : /^(?:week|wk)$/i.test(bare(cols[0])) ? "week" : "";
@@ -371,10 +376,43 @@ function chartable(cols, rows, text = "", asked = "") {
   // The season being played now shouldn't look like a collapse.
   const partial = by === "season" && /through week \d+/i.test(text) ? xs.at(-1) : null;
   // Open on the stat in the question, or else on yards or points.
-  const words = s => s.toLowerCase().replace(/\byds\b/g, "yards").match(/[a-z]+/g) || [], q = new Set(words(asked));
+  const q = new Set(words(asked));
   const named = series.findIndex(s => words(s.name).length && words(s.name).every(w => q.has(w))), first = named >= 0 ? named : series.findIndex(s => /y(?:ar)?ds|points|pts|ppr/i.test(s.name));
+  // One column per player or team belongs on one chart, each with its own line.
+  const tops = series.map(s => Math.max(...s.points.map(p => p.y ?? 0))), people = Math.max(...tops) < 8 * Math.min(...tops) && series.length > 1 && series.length < 4 && cols.slice(1).every((c, i) => context.includes(i + 1) || isName(bare(c)));
+  if (people) return { by, series, notes, partial, first: 0, together: true, title: `Side by side, by ${by}` };
   return { by, series, notes, partial, first: Math.max(0, first) };
 }
+const STAT = /\b(?:yards?|yds|touchdowns?|tds?|points?|pts|ppr|ppg|rate|pct|percent|per|attempts?|att|carries|catches|receptions|rec|targets|interceptions?|ints?|sacks?|tackles?|epa|cpoe|rank|finish|wins|losses|record|games|total|average|avg|rating|snaps?|routes?|drops?|fumbles?|completions|cmp|score|share|cap|hits|pressures|passes|scoring|allowed|for|against|differential|long|comp|catch|punts?|plays?)\b/i;
+const isName = s => /^[A-Z0-9][\w.'’-]*(?: [A-Z][\w.'’-]*){0,3}$/.test(s) && /[a-z]{2}/.test(s) && !STAT.test(s);
+// A ranking can be drawn too: one bar a row, longest first or in the table's own order.
+function rankable(cols, rows, asked = "") {
+  const bare = s => String(s ?? "").replace(/\*\*/g, "").trim(), blank = s => !s || s === "NULL" || /^[-–—]$/.test(s), cell = (r, i) => bare(r[i]);
+  if (rows.length < 2 || rows.length > 40 || /^(?:stat|stats|metric|category|)$/i.test(bare(cols[0]))) return null;
+  const numeric = i => { const seen = rows.map(r => cell(r, i)).filter(s => !blank(s)); return seen.length >= Math.max(2, rows.length * .6) && seen.every(s => figure(s) !== null) && new Set(seen.map(s => /%$/.test(s))).size === 1; };
+  const skip = /^(?:rank|rk|rnk|#|no\.?|seasons?|years?|weeks?|wk|games?|gp?|age|round|pick|down|quarter|date)$/i;
+  let who = cols.findIndex((c, i) => !numeric(i) && !skip.test(bare(c)) && rows.every(r => !blank(cell(r, i))));
+  if (who < 0) who = cols.findIndex(c => /^(?:down|quarter|round|pick|age)$/i.test(bare(c)));
+  if (who < 0) return null;
+  const at = cols.map((_, i) => i).filter(i => i !== who && numeric(i) && !skip.test(bare(cols[i])) && !/rank/i.test(cols[i]));
+  if (!at.length) return null;
+  // The same player twice is told apart by the season, then by the week.
+  let names = rows.map(r => cell(r, who));
+  for (const re of [/^(?:season|year)s?$/i, /^(?:weeks?|wk)$/i]) { const k = cols.findIndex(c => re.test(bare(c))); if (k >= 0 && k !== who && (new Set(names).size < names.length || re.test("season") && new Set(rows.map(r => cell(r, k))).size > 1)) names = names.map((n, j) => blank(cell(rows[j], k)) ? n : `${n}, ${re.test("season") ? "" : "week "}${cell(rows[j], k)}`); }
+  if (new Set(names).size < names.length) return null;
+  const others = cols.map((_, i) => i).filter(i => i !== who && !at.includes(i) && !/^(?:rank|rk|rnk|#)$/i.test(bare(cols[i])) && !/^(?:season|year)$/i.test(bare(cols[i])));
+  const notes = rows.map(r => others.map(i => { const v = cell(r, i); return blank(v) ? "" : /^(?:games?|gp?)$/i.test(bare(cols[i])) ? `${v} game${v === "1" ? "" : "s"}` : figure(v) !== null ? `${bare(cols[i])} ${v}` : v; }).filter(Boolean).join(", "));
+  // It opens on the stat the rows are sorted by, or else the one in the question.
+  const q = new Set(words(asked));
+  const sorted = i => { const v = rows.map(r => figure(r[i])).filter(x => x !== null); return v.every((x, k) => !k || x <= v[k - 1]) || v.every((x, k) => !k || x >= v[k - 1]); };
+  const named = i => words(cols[i]).length && words(cols[i]).every(w => q.has(w)), order = rows.length > 2 ? at.filter(sorted) : [], best = order.length ? order.findLast(named) ?? order.at(-1) : at.find(named) ?? (rows.length < 3 ? at[0] : at.at(-1));
+  const bold = rows.map((r, k) => /^\*\*.*\*\*$/.test(String(r[who]).trim()) ? k : -1).filter(k => k >= 0);
+  return { names, notes, people: NAMES.test(cols[who]) && !/team/i.test(cols[who]), hot: bold.length === 1 ? bold[0] : rows.length < 4 ? -1 : 0, first: at.indexOf(best),
+    series: at.map(i => ({ name: bare(cols[i]), points: rows.map(r => ({ y: blank(cell(r, i)) ? null : figure(r[i]), say: blank(cell(r, i)) ? "–" : cell(r, i) })) })) };
+}
+// "Total TD" is the stat in "how many touchdowns".
+const LONG = { yds: "yards", yard: "yards", td: "touchdowns", tds: "touchdowns", touchdown: "touchdowns", pts: "points", point: "points", int: "interceptions", ints: "interceptions", interception: "interceptions", pass: "passing", rush: "rushing", rec: "receiving", sack: "sacks" };
+const words = s => (s.toLowerCase().match(/[a-z]+/g) || []).filter(w => w !== "total").map(w => LONG[w] || w);
 // Clean steps for the scale: 1, 2 or 5 times a power of ten.
 function scale(low, high) {
   if (high === low) high = low + 1;
@@ -394,15 +432,70 @@ function points(d) {
 }
 // -- end charts --
 
+function chips(series, at, go) {
+  const picks = el("div", "picks"); picks.setAttribute("role", "group"); picks.setAttribute("aria-label", "Stat to chart");
+  series.forEach((s, i) => { const b = el("button", "", s.name); b.type = "button"; b.setAttribute("aria-pressed", i === at);
+    b.onclick = () => { [...picks.children].forEach((x, k) => x.setAttribute("aria-pressed", k === i)); go(i); }; picks.append(b); });
+  return picks;
+}
+const INKS = ["var(--mark)", "var(--two)", "var(--three)"];
+function legend(series) { const k = el("div", "key"); series.forEach((s, i) => { const e = el("span"), line = el("i"); line.style.background = INKS[i]; e.append(line, s.name); k.append(e); }); return k; }
+function watched(fig, plot, paint) { let was = 0; new ResizeObserver(() => { const w = Math.floor(plot.clientWidth); if (w && w !== was) { was = w; paint(w); } }).observe(plot); return fig; }
+
+// A ranking as bars across the page, the subject of the question the brightest.
+function ranking(c, picked = c.first, onPick) {
+  const fig = el("figure", "chart"), cap = el("figcaption"), plot = el("div", "plot"), tip = el("div", "tip"); tip.hidden = true;
+  let at = c.series[picked] ? picked : c.first, wide = 0;
+  fig.append(cap); if (c.series.length > 1) fig.append(chips(c.series, at, i => { at = i; onPick?.(i); paint(); })); fig.append(plot);
+  function paint() {
+    const s = c.series[at], W = wide, row = W < 500 ? 34 : 38, H = row * c.names.length + 4, pen = document.createElement("canvas").getContext("2d"), wd = t => { pen.font = "600 13px " + getComputedStyle(plot).fontFamily; return pen.measureText(t).width + 3; };
+    const tight = c.people && Math.max(...c.names.map(wd)) + 14 > W * .44, names = tight ? c.names.map(n => n.replace(/^([A-Z])[\w'’-]+ (?=[A-Z])/, "$1. ")) : c.names, L = Math.min(W * .44, Math.max(...names.map(wd)) + 14), R = Math.max(...s.points.map(p => p.say.length)) * 8.4 + 12, vals = s.points.map(p => p.y ?? 0), hot = c.hot < 0 ? vals.indexOf(Math.max(...vals)) : c.hot, lo = Math.min(0, ...vals), hi = Math.max(0, ...vals), X = v => L + (v - lo) / (hi - lo || 1) * (W - L - R);
+    cap.replaceChildren(s.name[0].toUpperCase() + s.name.slice(1));
+    const g = svg("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Chart of ${s.name}. ` + c.names.map((n, i) => `${n}: ${s.points[i].say}`).join(", ") });
+    const clip = n => { if (wd(n) <= L - 10) return n; while (n.length > 1 && wd(n + "…") > L - 10) n = n.slice(0, -1); return n.trim() + "…"; };
+    const rows = names.map((n, i) => {
+      const y = 2 + i * row, h = row - 8, p = s.points[i], G = svg("g", {}), a = X(Math.min(0, p.y ?? 0)), b = X(Math.max(0, p.y ?? 0)), r = Math.min(4, b - a);
+      G.append(svg("rect", { x: 0, y, width: W, height: row, fill: "transparent" }), svg("text", { class: i === hot ? "val" : "", x: L - 10, y: y + h / 2 + 5, "text-anchor": "end" }, clip(n)));
+      if (p.y !== null) G.append(svg("path", { class: "mark", d: p.y >= 0 ? `M${a} ${y}h${b - a - r}q${r} 0 ${r} ${r}v${h - 2 * r}q0 ${r} ${-r} ${r}h${-(b - a - r)}z` : `M${b} ${y}h${-(b - a - r)}q${-r} 0 ${-r} ${r}v${h - 2 * r}q0 ${r} ${r} ${r}h${b - a - r}z`, fill: i === hot ? "var(--mark)" : "var(--dim)" }));
+      G.append(svg("text", { class: "val", x: b + 8, y: y + h / 2 + 5 }, p.say)); g.append(G); return G;
+    });
+    if (lo < 0) g.append(svg("line", { x1: X(0), x2: X(0), y1: 0, y2: H, stroke: "var(--soft)" }));
+    const point = i => { rows.forEach((G, k) => G.setAttribute("opacity", i < 0 || i === k ? 1 : .55)); tip.hidden = i < 0 || !(c.notes[i] || wd(c.names[i]) > L - 10); if (tip.hidden) return;
+      tip.replaceChildren(el("b", "", s.points[i].say), c.names[i]); if (c.notes[i]) tip.append(el("br"), c.notes[i]);
+      const top = 2 + i * row; tip.style.left = Math.max(0, Math.min(W - tip.offsetWidth, X(Math.max(0, s.points[i].y ?? 0)) - tip.offsetWidth)) + "px"; tip.style.top = (top > tip.offsetHeight + 6 ? top - tip.offsetHeight - 6 : top + row) + "px"; };
+    g.onpointermove = g.onpointerdown = e => point(Math.max(0, Math.min(rows.length - 1, Math.floor((e.clientY - g.getBoundingClientRect().top - 2) / row)))); g.onpointerleave = () => point(-1);
+    plot.replaceChildren(g, tip); point(-1);
+  }
+  return watched(fig, plot, w => { wide = w; paint(); });
+}
+
+// Two or three players or teams on one chart.
+function lines(c, W, plot, tip, cap) {
+  const H = W < 500 ? 230 : 290, all = c.series.flatMap(s => s.points.filter(p => p.y !== null)), ticks = scale(Math.min(0, ...all.map(p => p.y)), Math.max(...all.map(p => p.y))), lo = ticks[0], hi = ticks.at(-1), unit = c.series[0].pct ? "%" : "";
+  cap.replaceChildren(c.title); if (c.partial) cap.append(el("span", "", `${c.partial} isn't finished.`));
+  const label = v => v.toLocaleString("en-US") + unit, L = Math.max(...ticks.map(t => label(t).length)) * 7.6 + 12, R = 14, T = 16, B = 28, xs = c.series[0].points.map(p => p.x), x0 = xs[0], slot = (W - L - R) / (xs.at(-1) - x0 + 1), X = x => L + (x - x0 + .5) * slot, Y = y => T + (hi - y) / (hi - lo || 1) * (H - T - B);
+  const g = svg("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: 0, "aria-label": "Chart. " + c.series.map(s => `${s.name}: ` + s.points.filter(p => p.y !== null).map(p => `${p.x}, ${p.say}`).join("; ")).join(". ") });
+  for (const t of ticks) g.append(svg("line", { x1: L, x2: W - R, y1: Y(t), y2: Y(t), stroke: t === 0 ? "var(--soft)" : "var(--line)" }), svg("text", { x: L - 8, y: Y(t) + 4.5, "text-anchor": "end" }, label(t)));
+  const every = Math.ceil((c.by === "season" ? 46 : 24) / slot); for (let x = xs.at(-1); x >= x0; x--) if ((xs.at(-1) - x) % every === 0) g.append(svg("text", { x: X(x), y: H - 8, "text-anchor": "middle" }, String(x)));
+  const guide = svg("line", { y1: T, y2: H - B, stroke: "var(--soft)", visibility: "hidden" }); g.append(guide);
+  c.series.forEach((s, k) => { let was = null; for (const p of s.points) { if (p.y === null) { if (c.by === "season") was = null; continue; } if (was && (c.by === "week" || p.x - was.x === 1)) g.append(svg("line", { class: "seg", x1: X(was.x), y1: Y(was.y), x2: X(p.x), y2: Y(p.y), stroke: INKS[k], "stroke-width": 2, "stroke-linecap": "round", ...(p.x === c.partial ? { "stroke-dasharray": "2 6" } : {}) })); was = p; } });
+  c.series.forEach((s, k) => { for (const p of s.points) if (p.y !== null) { const open = p.x === c.partial; g.append(svg("circle", { class: "mark", cx: X(p.x), cy: Y(p.y), r: 4.5, fill: open ? "var(--sheet)" : INKS[k], stroke: open ? INKS[k] : "var(--sheet)", "stroke-width": 2 })); } });
+  let on = -1;
+  const point = i => { on = i; tip.hidden = i < 0; guide.setAttribute("visibility", i < 0 ? "hidden" : "visible"); if (i < 0) return;
+    const x = X(xs[i]); guide.setAttribute("x1", x); guide.setAttribute("x2", x); tip.replaceChildren(el("b", "", c.by === "week" ? `Week ${xs[i]}` : `${xs[i]}${xs[i] === c.partial ? " so far" : ""}`)); c.series.forEach((s, k) => { if (k) tip.append(el("br")); const dot = el("i"); dot.style.cssText = `display:inline-block;width:10px;height:10px;border-radius:5px;margin-inline-end:7px;background:${INKS[k]}`; tip.append(dot, `${s.name}: ${s.points[i].y === null ? "–" : s.points[i].say}`); });
+    tip.style.left = (x + 14 + tip.offsetWidth > W ? Math.max(0, x - 14 - tip.offsetWidth) : x + 14) + "px"; tip.style.top = T + "px"; };
+  g.onpointermove = g.onpointerdown = e => { const x = e.clientX - g.getBoundingClientRect().left; let i = 0; xs.forEach((v, k) => { if (Math.abs(X(v) - x) < Math.abs(X(xs[i]) - x)) i = k; }); point(i); };
+  g.onpointerleave = g.onblur = () => point(-1); g.onfocus = () => { if (g.matches(":focus-visible")) point(xs.length - 1); };
+  g.onkeydown = e => { const to = { ArrowLeft: on - 1, ArrowRight: on + 1, Home: 0, End: xs.length - 1 }[e.key]; if (to == null) { if (e.key === "Escape") point(-1); return; } e.preventDefault(); point(Math.max(0, Math.min(xs.length - 1, to))); };
+  plot.replaceChildren(g, tip); point(-1);
+}
+
 function chart(c, picked = c.first, onPick) {
   const fig = el("figure", "chart"), cap = el("figcaption"), plot = el("div", "plot"), tip = el("div", "tip"); tip.hidden = true;
   let at = c.series[picked] ? picked : c.first, wide = 0;
-  if (c.series.length > 1) {
-    const picks = el("div", "picks"); picks.setAttribute("role", "group"); picks.setAttribute("aria-label", "Stat to chart");
-    c.series.forEach((s, i) => { const b = el("button", "", s.name); b.type = "button"; b.setAttribute("aria-pressed", i === at);
-      b.onclick = () => { at = i; [...picks.children].forEach((x, k) => x.setAttribute("aria-pressed", k === i)); onPick?.(i); paint(); }; picks.append(b); });
-    fig.append(cap, picks, plot);
-  } else fig.append(cap, plot);
+  if (c.together) { fig.append(cap, legend(c.series), plot); return watched(fig, plot, w => { wide = w; lines(c, w, plot, tip, cap); }); }
+  if (c.series.length > 1) fig.append(cap, chips(c.series, at, i => { at = i; onPick?.(i); paint(); }), plot);
+  else fig.append(cap, plot);
   function paint() {
     const s = c.series[at], W = wide, H = W < 500 ? 210 : 250, pts = s.points, known = pts.filter(p => p.y !== null), unit = s.pct ? "%" : "";
     cap.replaceChildren(c.title || `${s.name} by ${c.by}`); if (c.sub) cap.append(el("span", "", c.sub)); else if (c.partial) cap.append(el("span", "", `${c.partial} isn't finished.`));
@@ -421,14 +514,14 @@ function chart(c, picked = c.first, onPick) {
       pts.forEach((p, i) => { const q = pts[i - 1]; if (q && p.y !== null && q.y !== null && p.x - q.x === 1) g.append(svg("line", { class: "seg", x1: X(q.x), y1: Y(q.y), x2: X(p.x), y2: Y(p.y), stroke: "var(--mark)", "stroke-width": 2, "stroke-linecap": "round", ...(p.x === c.partial ? { "stroke-dasharray": "2 6" } : {}) })); });
       for (const p of known) { const open = p.x === c.partial, d = svg("circle", { class: "mark", cx: X(p.x), cy: Y(p.y), r: 5, fill: open ? "var(--sheet)" : "var(--mark)", stroke: open ? "var(--mark)" : "var(--sheet)", "stroke-width": 2 }); marks.set(p.x, d); g.append(d); }
     } else for (const p of known) {
-      const w = Math.min(24, slot - 2), a = X(p.x) - w / 2, h = Math.abs(Y(p.y) - Y(0)), r = Math.min(4, h, w / 2), up = p.y >= 0 ? -1 : 1, hot = !c.run || (p.x >= c.run[0] && p.x <= c.run[1]);
+      const w = slot - Math.min(28, Math.max(2, slot * .18)), a = X(p.x) - w / 2, h = Math.abs(Y(p.y) - Y(0)), r = Math.min(w > 60 ? 7 : 4, h, w / 2), up = p.y >= 0 ? -1 : 1, hot = !c.run || (p.x >= c.run[0] && p.x <= c.run[1]);
       const d = svg("path", { class: "mark", d: `M${a} ${Y(0)}v${up * (h - r)}q0 ${up * r} ${r} ${up * r}h${w - 2 * r}q${r} 0 ${r} ${-up * r}v${-up * (h - r)}z`, fill: hot ? "var(--mark)" : "var(--dim)" }); marks.set(p.x, d); g.append(d);
     }
     if (c.target) g.append(svg("line", { x1: L, x2: W - R, y1: Y(c.target), y2: Y(c.target), stroke: "var(--ink)", "stroke-width": 1.5, "stroke-dasharray": "6 4" }), svg("text", { class: "val", x: W - R + 5, y: Y(c.target) + 4.5 }, String(c.target)));
     // Name the best one, and the latest when there's room for both.
-    const best = known.reduce((a, p) => p.y > a.y ? p : a), last = known.at(-1), named = [best];
+    const best = known.reduce((a, p) => p.y > a.y ? p : a), last = known.at(-1), roomy = !line && Math.max(...known.map(p => p.say.length)) * 8 + 4 <= slot, named = roomy ? known : [best];
     if (line && last !== best && Math.abs(X(last.x) - X(best.x)) > 60) named.push(last);
-    for (const p of named) { const half = p.say.length * 4 + 2, before = pts[pts.indexOf(p) - 1], falls = p !== best && before && before.y > p.y && Y(p.y) < H - B - 28; g.append(svg("text", { class: "val", x: Math.min(W - half, Math.max(L + half, X(p.x))), y: Y(Math.max(p.y, 0)) + (falls ? 21 : -11), "text-anchor": "middle" }, p.say)); }
+    for (const p of named) { const half = p.say.length * 4 + 2, before = pts[pts.indexOf(p) - 1], falls = line && p !== best && before && before.y > p.y && Y(p.y) < H - B - 28; g.append(svg("text", { class: "val", x: Math.min(W - half, Math.max(L + half, X(p.x))), y: Y(Math.max(p.y, 0)) + (falls ? 21 : -11), "text-anchor": "middle" }, p.say)); }
     let on = -1;
     const point = i => {
       if (marks.get(pts[on]?.x)) marks.get(pts[on].x).removeAttribute("opacity");
@@ -442,8 +535,7 @@ function chart(c, picked = c.first, onPick) {
     g.onkeydown = e => { const to = { ArrowLeft: on - 1, ArrowRight: on + 1, Home: 0, End: pts.length - 1 }[e.key]; if (to == null) { if (e.key === "Escape") point(-1); return; } e.preventDefault(); point(Math.max(0, Math.min(pts.length - 1, to))); };
     plot.replaceChildren(g, tip); point(-1);
   }
-  new ResizeObserver(() => { const w = Math.floor(plot.clientWidth); if (w && w !== wide) { wide = w; paint(); } }).observe(plot);
-  return fig;
+  return watched(fig, plot, w => { wide = w; paint(); });
 }
 
 // The 2x2: every player or team placed by two stats, split at the middle of each.
@@ -544,12 +636,21 @@ function illustrate(turn, a) {
   const pair = turn.data.findLast(d => d.grid);
   if (pair) { const f = grid(pair, turn.q); a.firstElementChild ? a.firstElementChild.after(f) : a.append(f); return; }
   const run = turn.data.findLast(d => d.games && turn.a.includes(d.games.player));
-  for (const t of a.querySelectorAll(".scroll")) { const c = chartable(...t.cells, turn.a, turn.q); if (c) { t.before(chart(c, turn.pick, pick)); return; } }
-  if (run) { const f = chart(streakChart(run.games)); a.firstElementChild ? a.firstElementChild.after(f) : a.append(f); }
+  for (const t of a.querySelectorAll(".scroll")) { const c = chartable(...t.cells, turn.a, turn.q); if (!c) continue;
+    const what = turn.data.at(-1); if (c.together && what?.how) c.title = `${what.assumed.split(/, (?=[A-Z])/)[0]} by ${c.by}`;
+    // "EPA per dropback by season:" above the table is the chart's title.
+    const over = t.previousElementSibling; if (c.together && over?.tagName === "P" && /^.{4,70}:$/.test(over.textContent)) { c.title = over.textContent.slice(0, -1); over.remove(); }
+    t.before(chart(c, turn.pick, pick)); t.replaceWith(table(...t.cells, true)); return; }
+  if (run) { const f = chart(streakChart(run.games)); a.firstElementChild ? a.firstElementChild.after(f) : a.append(f); return; }
+  for (const t of a.querySelectorAll(".scroll")) {
+    const c = rankable(...t.cells, turn.q); if (!c) continue;
+    // The bars say what the table says, so the table folds away under them.
+    const fold = el("details", "fold"); t.before(ranking(c, turn.pick, pick), fold); fold.append(el("summary", "", "See the table"), table(...t.cells, true)); t.remove(); return;
+  }
 }
 
 function draw(turn, last) {
-  const n = turn.node, open = [...n.querySelectorAll("details")].map(d => d.open);
+  const n = turn.node, open = [...n.querySelectorAll(":scope > details")].map(d => d.open);
   n.replaceChildren(el("h2", "", turn.q));
   if (turn.busy && !turn.a) {
     // The animation is kept between redraws, so the ball doesn't jump back.
@@ -560,13 +661,23 @@ function draw(turn, last) {
   }
   if (turn.note) n.append(el("p", "note", turn.note));
   // Claude sometimes folds its query into the answer; the page already shows it below.
-  if (turn.a) { const a = el("div", "ans"); a.append(markdown(turn.a.replace(/<details>[^]*?(<\/details>|$)/g, ""))); n.append(a); if (!turn.busy) illustrate(turn, a); }
+  if (turn.a) { const a = el("div", "ans"); a.append(markdown(turn.a.replace(/<details>[^]*?(<\/details>|$)/g, "").replace(/\s*<(?:n|ne|nex|next\b[^]*)?$/, ""))); n.append(a); if (!turn.busy) illustrate(turn, a); }
   if (turn.offer && !turn.busy) { const o = el("div", "offer"); o.append(el("p", "", "The full version can take on questions like this one."), command(), needs()); n.append(o); }
   if (turn.err) {
     n.append(el("p", "err", turn.err));
     if (last && !turn.busy) { const b = el("button", "again", "Ask again"); b.type = "button"; b.onclick = () => { now.turns.pop(); n.remove(); ask(turn.q); }; n.append(b); }
   }
-  if (!turn.busy) turn.data.forEach((d, i) => { const s = source(d); s.open = !!open[i]; n.append(s); });
+  if (!turn.busy && turn.data.length) turn.data.forEach((d, i) => { const s = source(d); s.open = !!open[i]; n.append(s); });
+  if (last && !turn.busy) suggest(turn);
+}
+
+// Questions that follow from this answer, one tap away.
+function suggest(turn) {
+  turn.node.querySelector(".next")?.remove();
+  if (!turn.next?.length) return;
+  const s = el("section", "next"), row = el("div"); s.append(el("h3", "", "Ask next"), row);
+  for (const q of turn.next) { const b = el("button", "", q); b.type = "button"; b.onclick = () => ask(q); row.append(b); }
+  turn.node.append(s);
 }
 
 const size = () => { const t = $("q"); t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; };
@@ -614,6 +725,7 @@ async function ask(q) {
     // Anything written before a lookup was only thinking aloud.
     else if (ev.type === "step") { if (turn.steps.at(-1) !== ev.text) turn.steps.push(ev.text); turn.a = ""; }
     else if (ev.type === "data") turn.data.push({ columns: ev.columns, rows: ev.rows, assumed: ev.assumed, how: ev.how, sql: ev.sql, truncated: ev.truncated, games: ev.games, grid: ev.grid });
+    else if (ev.type === "next") turn.next = ev.questions;
     else if (ev.type === "note") turn.note = ev.text;
     else if (ev.type === "offer") turn.offer = true;
     else if (ev.type === "error") turn.err = ev.text;
@@ -639,6 +751,10 @@ async function ask(q) {
   }
   delete turn.busy; delete turn.steps; running = null; busy(false); save();
   if (now === thread) { cancelAnimationFrame(due); draw(turn, true); }
+  if (LIVE && turn.done) {
+    const more = await LIVE.next(q, thread.turns.slice(0, thread.turns.indexOf(turn)).map(t => t.q));
+    if (more.length) { turn.next = more; save(); if (now === thread && thread.turns.at(-1) === turn) suggest(turn); }
+  }
 }
 
 const goHome = () => { if (running) running.abort(); now = null; show(); scrollTo(0, 0); $("q").focus(); };

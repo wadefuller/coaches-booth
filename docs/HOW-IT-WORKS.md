@@ -75,7 +75,10 @@ any game where nobody has one. Metrics marked `low` are best at the bottom.
 Play action, blitzes, motion and contested catches come from FTN; drops and pressure
 faced from Pro Football Reference; man and zone splits from the participation feed.
 Points per drive, three-and-outs, blitz rate and motion rate belong to teams, and
-`leaders` ranks teams with `by="team"`.
+`leaders` ranks teams with `by="team"`. So do third down and red zone rates, starting
+field position, screens, huddles and passing beyond what the situation calls for.
+What a defender gives up in coverage is from Pro Football Reference, which names the
+nearest one on each throw, and cap hits are from Over The Cap, 2013 on.
 
 It also lists `gaps`: seasons where a column exists but was never really collected,
 such as targets in 2003-2008 or air yards before 2009 (2006 for passers). Both
@@ -83,12 +86,24 @@ versions say so instead of naming a leader from a few stray values.
 
 ## Charts
 
-Nothing asks Claude to draw. `chartable()` in `web.html` looks at the answer's
-first table: if its first column is Season or Week, with one row each for one
-player or team, the page charts those same cells above the table. Missing years
-leave a break in the line, and a season in progress is dotted. Streaks also carry
+Claude never draws. The page charts a table's own cells, so the two can't disagree,
+and `PAGE_NOTE` in `web.py` tells Claude which tables can be drawn so it leans
+toward those. `chartable()` in `web.html` takes a table whose first column is Season
+or Week: one player or team gets a line or bars, and a column for each of two or
+three names gets a line apiece. Missing years leave a break in the line, and a season
+in progress is dotted. `rankable()` turns any other ranking into bars, opened on the
+stat it's sorted by, with the table folded away underneath. Streaks also carry
 every game of that season (`GAMES` in `answers.py`), so the page can show the run
 inside it. `tests/test_charts.py` covers which tables qualify.
+
+### What to ask next
+
+Claude ends each answer with two or three questions inside `<next>`, which
+`translate()` takes out of the text and the page shows as buttons. The live version
+writes its own from the kind of answer it gave (`propose()` in `engine.js`) and works
+each one out before showing it, so it never suggests something it would refuse.
+
+### 2x2 charts
 
 A 2x2 comes from `compare` (`compare()` in both `answers.py` and `engine.js`):
 two stats for everyone who qualifies, split at the group's median. The stats pick
@@ -294,7 +309,7 @@ builds, and it is the highest-value section of the prompt.
 </picture>
 
 ```bash
-uv run python evals/run.py                    # all 64 questions, about a minute
+uv run python evals/run.py                    # every question, about a minute
 uv run python evals/run.py --only phi_third   # one question
 ```
 

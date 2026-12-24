@@ -38,7 +38,8 @@ SEASON_STATS = (
     "yards_after_contact_per_carry broken_tackles pressures missed_tackle_rate tackle_tries bad_throw_rate "
     "turnover_worthy_rate play_action_rate blitz_rate_faced dropbacks_vs_blitz epa_vs_blitz pressure_rate_faced "
     "dropbacks_vs_man epa_vs_man dropbacks_vs_zone epa_vs_zone routes_vs_man yards_per_route_vs_man routes_vs_zone "
-    "yards_per_route_vs_zone drops drop_rate contested_targets contested_catch_rate fumbles_lost_total fumble_recovery_opp special_teams_tds fumble_recovery_tds def_tds def_sacks def_interceptions "
+    "yards_per_route_vs_zone drops drop_rate contested_targets contested_catch_rate coverage_targets passer_rating_allowed yards_allowed_per_target "
+    "completion_rate_allowed field_goals_over_expected cap_hit fumbles_lost_total fumble_recovery_opp special_teams_tds fumble_recovery_tds def_tds def_sacks def_interceptions "
     "def_tackles_solo def_tackles_with_assist def_tackle_assists def_tackles_for_loss "
     "def_fumbles_forced def_pass_defended def_qb_hits fg_made fg_att fg_long "
     "punt_return_yards kickoff_return_yards"
@@ -48,9 +49,11 @@ RATES = set("target_share snap_share yards_per_route_run targets_per_route_run r
             "epa_per_dropback time_to_throw separation yac_over_expected rushing_yards_over_expected_per_carry "
             "yards_after_contact_per_carry missed_tackle_rate bad_throw_rate turnover_worthy_rate play_action_rate blitz_rate_faced "
             "epa_vs_blitz pressure_rate_faced epa_vs_man epa_vs_zone yards_per_route_vs_man yards_per_route_vs_zone "
-            "drop_rate contested_catch_rate".split())
+            "drop_rate contested_catch_rate passer_rating_allowed yards_allowed_per_target completion_rate_allowed cap_hit".split())
 # Only a whole offense or defense has these.
-TEAM_STATS = ["points_per_drive", "points_allowed_per_drive", "three_and_out_rate", "blitz_rate", "motion_rate"]
+TEAM_STATS = ["points_per_drive", "points_allowed_per_drive", "three_and_out_rate", "blitz_rate", "motion_rate",
+              "third_down_rate", "third_down_rate_allowed", "red_zone_td_rate", "starting_field_position",
+              "pass_rate_over_expected", "screen_rate", "no_huddle_rate"]
 WEEK_STATS = ("passing_yards passing_tds rushing_yards rushing_tds "
               "receiving_yards receiving_tds receptions").split()
 SCORINGS = ("half", "ppr", "std")

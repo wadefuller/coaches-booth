@@ -82,6 +82,8 @@ METRICS = {
     "play-action rate": "play_action_rate", "EPA vs the blitz": "epa_vs_blitz", "blitz rate faced": "blitz_rate_faced",
     "pressure rate": "pressure_rate_faced", "EPA against man coverage": "epa_vs_man", "EPA against zone": "epa_vs_zone",
     "yards per route run against man": "yards_per_route_vs_man", "yards per route run vs zone coverage": "yards_per_route_vs_zone",
+    "passer rating allowed": "passer_rating_allowed", "yards allowed per target": "yards_allowed_per_target",
+    "completion rate allowed": "completion_rate_allowed", "field goals over expected": "field_goals_over_expected", "cap hit": "cap_hit",
     "drops": "drops", "drop rate": "drop_rate", "contested catch rate": "contested_catch_rate",
     "sack rate": "sack_rate", "bad throw rate": "bad_throw_rate", "turnover-worthy throw rate": "turnover_worthy_rate",
     "time to throw": "time_to_throw", "separation": "separation", "yards after catch over expected": "yac_over_expected",
@@ -205,7 +207,7 @@ def test_totals_and_players_match_sql(ask, wh):
     "Which rookie had the most catches in 2024?", "How many sacks did the Lions have in 2024?",
     "Who had the most rushing yards in week 5?", "Most passing yards against the Packers in 2022",
     "How tall is Josh Allen?", "Most yards in 2023", "Who is the best quarterback?", "Which team has the best defense?",
-    "Who had the most passing yards at home in 2021?", "Did Patrick Mahomes or Tom Brady have more passing yards in 2020?",
+    "Who had the most passing yards at home in 2021?",
     "Who had the second most sacks in 2020?", "Most sacks in the last three years", "most sacks by season",
     "Adrian Peterson 2009", "Who led the league in sacks in 1985?", "asdf", "?", "Who won the Super Bowl in 2019?",
     "Who averaged the most rushing yards per game in 2020?", "How many times did Tom Brady throw 5 touchdowns?",
@@ -341,6 +343,9 @@ def test_game_by_game(ask, wh):
     ("drop rate and contested catch rate in 2025", dict(x="drop_rate", y="contested_catch_rate", season=2025)),
     ("yards per route run vs man and separation in 2024", dict(x="yards_per_route_vs_man", y="separation", season=2024)),
     ("points per drive and points allowed per drive in 2010", dict(x="points_per_drive", y="points_allowed_per_drive", season=2010)),
+    ("cap hit and passing yards in 2024", dict(x="cap_hit", y="passing_yards", season=2024)),
+    ("passer rating allowed and tackles in 2024", dict(x="passer_rating_allowed", y="tackles", season=2024)),
+    ("red zone touchdown rate vs third down rate in 2024", dict(x="red_zone_td_rate", y="third_down_rate", season=2024)),
     ("blitz rate and sacks in 2024", dict(x="blitz_rate", y="sacks", season=2024)),
     ("sacks and tackles in 2021", dict(x="sacks", y="tackles", season=2021)),
     ("passing yards and rushing yards by team in 2020", dict(x="passing_yards", y="rushing_yards", by="team", season=2020)),
@@ -416,6 +421,14 @@ def test_team_rankings_agree(ask, wh):
         ("Which defense blitzed the most in 2024?", None),  # "blitzed" is the passer's word
         ("Which defense had the highest blitz rate in 2024?", case("blitz_rate")),
         ("Which team used the most motion in 2025?", case("motion_rate", season=2025)),
+        ("Which team had the best third down rate in 2024?", case("third_down_rate")),
+        ("Which defense had the best third down rate in 2024?", case("third_down_rate_allowed", "lowest")),
+        ("Best third down defense in 2023", case("third_down_rate_allowed", "lowest", 2023)),
+        ("Best red zone touchdown rate in 2024", case("red_zone_td_rate")),
+        ("Best average starting field position in 2024", case("starting_field_position")),
+        ("Which team had the highest pass rate over expected in 2024?", case("pass_rate_over_expected")),
+        ("Highest screen rate in 2025", case("screen_rate", season=2025)),
+        ("Which team had the highest no-huddle rate in 2024?", case("no_huddle_rate")),
         ("Best three and out rate in 1999", case("three_and_out_rate", "lowest", 1999)),
         ("Which team had the most sacks in 2024?", case("sacks")),
         ("Which team had the fewest turnovers in 2024?", case("turnovers", "lowest")),
@@ -449,3 +462,45 @@ def test_team_questions_that_mean_something_else(ask, wh):
         answers.leaders(wh, "points_per_drive", position="QB")
     with pytest.raises(answers.BadRequest, match="isn't kept for teams"):
         answers.leaders(wh, "separation", by="team")
+
+
+def test_side_by_side_matches_the_warehouse(ask, wh):
+    got = ask("Compare Josh Allen and Patrick Mahomes in passing yards")[0]["answer"]
+    want = dict(wh.con.execute("""SELECT season, list_sort(list(passing_yards)) FROM player_season_stats
+        WHERE season_type = 'REG' AND player_id IN ('00-0034857', '00-0033873') GROUP BY 1""").fetchall())
+    ours = {r["season"]: sorted(v for k, v in r.items() if k != "season" and v is not None) for r in got["rows"]}
+    assert ours == want and "| Season | Josh Allen | Patrick Mahomes |" in got["text"]
+
+
+def test_one_name_can_settle_another(ask):
+    both, alone, linemen = (a["answer"] for a in ask("Compare Joe Burrow and Lamar Jackson", "Lamar Jackson passing yards in 2019", "Who is better, Myles Garrett or T.J. Watt?"))
+    pick = ask("Did Patrick Mahomes or Tom Brady have more passing yards in 2020?")[0]["answer"]["text"]
+    assert pick.startswith("**Patrick Mahomes**") and "4,740" in pick and "4,633" in pick
+    assert "passing yards" in both["text"] and "3,127" in alone["text"] and "sacks" in linemen["text"]
+
+
+def test_team_by_season_matches_the_warehouse(ask, wh):
+    got = ask("Show the Lions' points per drive by season")[0]["answer"]["rows"]
+    want = wh.con.execute("""SELECT season, round(points_per_drive, 3) FROM team_season_stats
+        WHERE team = 'DET' AND season_type = 'REG' ORDER BY 1""").fetchall()
+    assert [r["season"] for r in got] == [s for s, _ in want]
+    assert all(abs(r["value"] - v) < 0.0011 for r, (_, v) in zip(got, want))
+
+
+def test_every_kind_of_answer_suggests_what_to_ask_next(built):
+    """Each suggestion is asked of the same engine, in the browser and here."""
+    asked = ["Who leads the league in sacks this year?", "Who had the most passing yards in 2023?", "Who finished as the RB18 in 2020?",
+             "When did someone last score 18 fantasy points in 4 straight games?", "Compare deep throw rate and long run rate",
+             "Compare Josh Allen and Patrick Mahomes", "How is Bijan Robinson doing?", "Show Josh Allen week by week",
+             "Which team scores the most points per drive?", "Show the Lions' points per drive by season", "Best third down defense in 2024",
+             "Who has the highest cap hit this year?", "air yards and fantasy points for wide receivers", "How many receiving yards did Randy Moss have in 2003?"]
+    asked += [f"Who had the most {say} in 2024?" for say in METRICS]
+    script = f"""import fs from "node:fs"; await import({json.dumps(str(built / 'engine.js'))}); const B = globalThis.BOOTH_LIVE, v = fs.readdirSync({json.dumps(str(built / 'data'))})[0];
+        B.from(async n => JSON.parse(fs.readFileSync({json.dumps(str(built / 'data'))} + "/" + v + "/" + n)));
+        const out = []; for (const q of {json.dumps(asked)}) {{ const next = await B.next(q); for (const n of next) await B.answer(n); out.push(next); }}
+        out.push(await B.next("Who had the most sacks on third down?")); console.log(JSON.stringify(out));"""
+    done = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr[-800:]
+    *got, refused = json.loads(done.stdout)
+    thin = [q for q, n in zip(asked, got) if len(n) < 2 or len(set(n)) < len(n) or q in n]
+    assert not thin and refused == []

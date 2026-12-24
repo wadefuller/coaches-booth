@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import re
 import shutil
 import signal
 import subprocess
@@ -41,12 +42,31 @@ SESSION_DIR = Path.home() / ".cache" / "coaches-booth"
 HOME_BOARDS = [("passing_yards", "Passing yards"), ("rushing_yards", "Rushing yards"),
                ("receiving_yards", "Receiving yards"), ("sacks", "Sacks"),
                ("fantasy_points", "Half-PPR points")]
-PAGE_NOTE = ("Your answer appears on a page that draws a chart by itself from any table whose first "
-             "column is Season or Week, one row each, for one player or team, from any streak you "
-             "look up, and a 2x2 of players or of teams from any compare result. When someone asks for a chart like those, "
-             "just answer; never say you can't draw. For a 2x2, say what stands out in two or three "
-             "sentences and skip the table. For any other kind of chart, say this page draws one "
-             "player or team by season or week, or a 2x2 of two stats, and give the numbers.")
+PAGE_NOTE = """\
+Your answer appears on a page that draws charts by itself from your tables, so lean toward an \
+answer it can draw. What it draws:
+- A ranking: one row per player or team, best first, becomes bars. Give 10 rows for a \
+leaderboard here, not 5.
+- One player or team over time: Season or Week as the first column, one row each, becomes a \
+line or bars.
+- Two or three players or teams over time: Season or Week first, then one column each headed \
+only by the name, all the same stat, becomes a line for each. Put a short line above it naming \
+the stat and ending in a colon: "Passing yards by season:"
+- A streak you look up, and a 2x2 from any compare result. For a 2x2, say what stands out in \
+two or three sentences and skip the table.
+When the answer is a single number, add the small table that puts it in context if you already \
+have it or one more quick lookup gets it: his other seasons, his weeks, or who else is near the \
+top. Leave the table out when there is nothing to compare. Don't mention the chart or say you \
+can't draw. If someone wants another kind of chart, say this page draws rankings, seasons, \
+weeks and 2x2s, and give the numbers.
+
+After the answer, on its own last line, suggest two or three questions this fan would ask next, \
+like this:
+<next>Compare Josh Allen and Joe Burrow by season | Show Josh Allen week by week</next>
+Make each one short, complete on its own with full names, answerable from this data, and about \
+something you noticed in the numbers, and favor ones that make a good chart. Skip the line when \
+you're asking a question back."""
+NEXT = re.compile(r"\s*<next>(.*?)(?:</next>|$)\s*", re.S)
 CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
        "connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; "
        "frame-ancestors 'self'")
@@ -146,7 +166,11 @@ def translate(lines: Iterable[str]) -> Iterator[dict]:
                 yield {"type": "error", "text": why
                        or "Claude stopped before it finished. Try again."}
             else:
-                yield {"type": "done", "text": ev.get("result") or "",
+                text = ev.get("result") or ""
+                asks = [q.strip() for m in NEXT.finditer(text) for q in re.split(r"[|\n]", m[1])]
+                if any(asks):
+                    yield {"type": "next", "questions": [q for q in asks if 5 < len(q) < 160][:3]}
+                yield {"type": "done", "text": NEXT.sub("", text).rstrip(),
                        "session": ev.get("session_id")}
 
 
