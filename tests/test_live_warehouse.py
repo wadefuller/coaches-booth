@@ -86,9 +86,14 @@ def test_missing_seasons_are_exactly_the_ones_listed(con):
 
 
 def test_air_yards_match_play_by_play(con):
-    off = con.execute("""
-        WITH plays AS (SELECT receiver_player_id AS player_id, season, season_type, sum(air_yards) AS air
+    """Where both feeds count the same targets, the air yards must agree. The stats
+    feed credits a handful of players with one target play-by-play gives to nobody
+    or someone else, and nflverse revises old games, so that count can move."""
+    wrong, differ, n = con.execute("""
+        WITH plays AS (SELECT receiver_player_id AS player_id, season, season_type,
+                              sum(air_yards) AS air, count(*) AS thrown
                        FROM pbp WHERE play_type = 'pass' AND down IS NOT NULL AND season >= 2009 GROUP BY ALL)
-        SELECT count(*) FILTER (abs(air - receiving_air_yards) > 5), count(*)
+        SELECT count(*) FILTER (thrown = targets AND abs(air - receiving_air_yards) > 5),
+               count(*) FILTER (thrown <> targets), count(*)
         FROM plays JOIN player_season_stats USING (player_id, season, season_type) WHERE targets >= 20""").fetchone()
-    assert off[1] > 3000 and off[0] <= 5
+    assert n > 3000 and wrong == 0 and differ < 0.01 * n, (wrong, differ, n)
