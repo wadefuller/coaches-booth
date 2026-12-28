@@ -925,7 +925,7 @@ async function next(question, before = []) {
 const peak = m => m.low ? "lowest" : m.rate ? "highest" : "most";
 async function propose({ P, q, a }, ask) {
   const { c } = P, m = METRIC[a.metric || q.metric], now = c.meta.season, year = q.when?.season ?? null, inYear = year != null && year !== now ? ` in ${year}` : "", top = a.rows[0] || {};
-  const name = q.who && !q.versus ? c.players[await person(P, { ...q, fantasy: q.fantasy || q.weekly })] : top.player, skill = p => { const i = c.players.indexOf(p); return i >= 0 && P.rows[i].some(r => /^(?:QB|RB|WR|TE)$/.test(c.fposs[c.fpos[r]])); };
+  const name = q.who && !q.versus ? c.players[await person(P, { ...q, fantasy: q.fantasy || q.weekly })] : top.player, skill = p => c.players.some((n, i) => n === p && P.rows[i].some(r => /^(?:QB|RB|WR|TE)$/.test(c.fposs[c.fpos[r]])));
   const pair = (x, y, tail = inYear) => x && y && ask.push(`Compare ${METRIC[x].name} and ${METRIC[y].name}${tail}`), of = p => p + (/s$/.test(p) ? "'" : "'s"), weekBy = (p, s) => p && skill(p) && ask.push(`Show ${p} week by week${s && s !== now ? ` in ${s}` : ""}`), both = (x, y, stat) => { const all = [y].flat().filter(y => y && y !== x).map(y => `Compare ${x} and ${y}${stat ? ` in ${stat}` : ""}`); if (x && all.length) ask.push(all); }, rest = a.rows.slice(1, 6).map(r => r.player);
   const own = m && (PARTNER[m.id] || WITH[m.id]?.[q.pos || top.pos]), tail = m && WITH[m.id] && !PARTNER[m.id] ? ` for ${PLURAL[q.pos || top.pos]}${inYear}` : inYear;
   if (q.games || q.longest) { weekBy(top.player, top.season); ask.push(`Show ${of(top.player)} stats by season`); both(top.player, rest); }

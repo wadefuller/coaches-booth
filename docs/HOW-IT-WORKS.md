@@ -112,6 +112,11 @@ and a passing stat with a rushing one means teams. Defenders stop at the top 100
 Deep throws travel 20+ yards past the line of scrimmage, counted from play-by-play
 into `passing_deep_attempts`; long runs gain 10+ (`rushing_10`).
 
+`compare` covers one season. For several seasons together, or a stat only a query can
+count such as win percentage, Claude passes `chart_x` and `chart_y` to `run_sql` and
+the page draws those two columns (`chart_query()` in `answers.py`). `PAGE_NOTE` tells
+it to pick a 2x2 whenever a question weighs two stats. The live version doesn't do these.
+
 ```bash
 export ANTHROPIC_API_KEY=...                       # required for `ask` only
 uv run coaches-booth ask "Who led the NFL in receiving yards in 2024?"

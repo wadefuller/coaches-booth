@@ -75,7 +75,9 @@ def build(run: Runner) -> list[Callable[..., str]]:
     ) -> str:
         """Two stats side by side for every qualifying player or team in a season,
         split into four groups at the median. Use for a 2x2, quadrant or scatter
-        chart, or "who is high in both": air yards and fantasy points, completion
+        chart, or "who is high in both", within one season. For several seasons
+        together, or a stat this lacks such as win percentage, use run_sql with
+        chart_x and chart_y. Examples: air yards and fantasy points, completion
         percentage and air yards, deep throw rate and long run rate, points scored
         and points allowed. Works for players and for teams.
 
@@ -184,7 +186,7 @@ def build(run: Runner) -> list[Callable[..., str]]:
         """
         return run(lambda wh: wh.resolve_player(name, position=position, season=season))
 
-    def run_sql(query: str) -> str:
+    def run_sql(query: str, chart_x: str | None = None, chart_y: str | None = None) -> str:
         """Run one read-only DuckDB query over NFL data since 1999. Use when no
         other tool fits: situational play-by-play, team records, splits, joins.
         SELECT and WITH only; capped at 200 rows, so aggregate or LIMIT. An
@@ -192,8 +194,12 @@ def build(run: Runner) -> list[Callable[..., str]]:
 
         Args:
             query: A single SELECT or WITH statement.
+            chart_x: To have the result drawn as a 2x2, the result column that goes
+                across. Return everyone who qualifies, one row each (about 20 to 60),
+                in a column named player or team. Leave rates as fractions.
+            chart_y: The result column that goes up. Plot real values, never negated ones.
         """
-        return run(lambda wh: wh.run_sql(query))
+        return run(lambda wh: answers.chart_query(wh, query, chart_x, chart_y))
 
     return [leaders, compare, fantasy_finish, streak, list_tables, describe_table, resolve_player, run_sql]
 

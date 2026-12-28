@@ -136,6 +136,7 @@ questions:
   - {id: chase_by_season, tier: charts, q: "chart ja'marr chase's receiving yards by season through 2025", expect: ["| Season |", 1455, 1708], reject: ["can't (draw|chart|make|create)", "cannot (draw|chart|make)"], checked: data, sql: "SELECT receiving_yards FROM player_season_stats WHERE player_display_name = 'Ja''Marr Chase' AND season_type = 'REG' AND season = 2024"}
   - {id: chase_by_week, tier: charts, q: "show me ja'marr chase's receiving yards game by game in 2024", expect: ["| Week |", 264], checked: data, sql: "SELECT max(receiving_yards) FROM player_stats_week WHERE player_display_name = 'Ja''Marr Chase' AND season_type = 'REG' AND season = 2024"}
   - {id: grid_air_fantasy, tier: charts, q: "2x2 chart of air yards and fantasy points for receivers in 2024", expect: ["Chase"], reject: ["can't (draw|chart|make|create)", "cannot (draw|chart|make)"], checked: data}
+  - {id: grid_years, tier: charts, q: "who were the best quarterbacks from 2021 to 2025 on the basis of EPA and win percentage", expect: ["Josh Allen", "Mahomes"], shows: "2x2 chart: ", reject: ["can't (draw|chart|make|create)", "cannot (draw|chart|make)"], checked: data}
   - {id: grid_deep_long, tier: charts, q: "make a 2x2 of deep throw rate and long run rate in 2024", expect: [["Ravens", "Packers", "Colts"]], reject: ["can't (draw|chart|make|create)", "cannot (draw|chart|make)"], checked: data}
 
   # ------------------------------------------------ stats counted from plays
@@ -159,7 +160,7 @@ questions:
   - {id: ppd_2024, tier: counted, q: "which team scored the most points per drive in 2024", expect: ["Lions", 3.09], checked: data}
   - {id: ppd_allowed_2025, tier: counted, q: "which defense gave up the fewest points per drive in 2025", expect: ["Texans", 1.54], checked: data}
   - {id: blitz_2025, tier: counted, q: "which defense blitzed the most in 2025", expect: ["Vikings", 51.2], checked: data}
-  - {id: qb_blitz_2025, tier: counted, q: "best quarterback against the blitz in 2025", expect: ["Maye", 0.40], checked: data}
+  - {id: qb_blitz_2025, tier: counted, q: "best quarterback against the blitz in 2025", live: true, checked: data, sql: "SELECT split_part(player_display_name, ' ', 2), round(epa_vs_blitz, 2) FROM player_season_stats WHERE season = 2025 AND season_type = 'REG' AND dropbacks_vs_blitz >= 60 ORDER BY epa_vs_blitz DESC LIMIT 1"}
   - {id: man_2025, tier: counted, q: "best receiver against man coverage in 2025", expect: ["Smith-Njigba", 4.1], checked: data}
   - {id: team_to_2024, tier: teams, q: "which team turned it over the fewest times in 2024", expect: ["Bills", 8], checked: data}
   - {id: drops_2025, tier: counted, q: "who dropped the most passes in 2025", expect: ["Jameson Williams", 11], checked: data}

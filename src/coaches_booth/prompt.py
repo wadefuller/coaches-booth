@@ -210,7 +210,7 @@ def data_status(con: duckdb.DuckDBPyConnection) -> str:
     gaps = con.execute(
         "SELECT feed, problem FROM feed_status WHERE problem IS NOT NULL ORDER BY feed"
     ).fetchall()
-    lines += [f"- Feed `{f}` did not refresh cleanly ({p})." for f, p in gaps]
+    lines += [f"- Feed `{f}` did not refresh cleanly ({p[:120]})." for f, p in gaps]
     return "\n".join(lines)
 
 

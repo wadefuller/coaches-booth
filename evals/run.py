@@ -141,6 +141,9 @@ def score(item: dict, want: list, got: dict) -> dict:
     missing = [w for w in want if not _has(w, got["answer"] if str(w).startswith("|") else text)]
     rejected = [r for r in item.get("reject", []) if re.search(r, got["answer"])]
     ok = not missing and not rejected and not got["error"]
+    if item.get("shows", "") not in got["data"]:
+        ok = False
+        missing.append(item["shows"])
     if item.get("tie") and not re.search(r"\b(tied?|shared?|shares)\b", text, re.I):
         ok = False
         missing.append("tie")

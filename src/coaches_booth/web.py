@@ -44,16 +44,24 @@ HOME_BOARDS = [("passing_yards", "Passing yards"), ("rushing_yards", "Rushing ya
                ("fantasy_points", "Half-PPR points")]
 PAGE_NOTE = """\
 Your answer appears on a page that draws charts by itself from your tables, so lean toward an \
-answer it can draw. What it draws:
-- A ranking: one row per player or team, best first, becomes bars. Give 10 rows for a \
+answer it can draw. Before looking anything up, pick the chart that shows the most:
+- Two different stats: a 2x2, with every qualifying player or team as a dot. This is the one to \
+reach for whenever two stats are named or implied: "on the basis of EPA and win percentage", "X \
+and Y", "X vs Y", "efficient but unlucky", "good on both", value for money (production against cap \
+hit), volume against efficiency. "Best" or "most underrated" with no stat that settles it also \
+works as a 2x2 of how much and how well. Use compare for one season. For several seasons \
+together, or a stat compare lacks, use run_sql with chart_x and chart_y. Never settle for a \
+ranking table when two stats were asked about. Say who stands out on both and who is high on just \
+one, in a short paragraph or two, and skip the table.
+- A ranking by one stat: one row per player or team, best first, becomes bars. Give 10 rows for a \
 leaderboard here, not 5.
 - One player or team over time: Season or Week as the first column, one row each, becomes a \
 line or bars.
 - Two or three players or teams over time: Season or Week first, then one column each headed \
 only by the name, all the same stat, becomes a line for each. Put a short line above it naming \
 the stat and ending in a colon: "Passing yards by season:"
-- A streak you look up, and a 2x2 from any compare result. For a 2x2, say what stands out in \
-two or three sentences and skip the table.
+- A streak you look up draws itself.
+Two or three named players, or one over time, are lines or bars, not a 2x2.
 When the answer is a single number, add the small table that puts it in context if you already \
 have it or one more quick lookup gets it: his other seasons, his weeks, or who else is near the \
 top. Leave the table out when there is nothing to compare. Don't mention the chart or say you \
@@ -64,7 +72,8 @@ After the answer, on its own last line, suggest two or three questions this fan 
 like this:
 <next>Compare Josh Allen and Joe Burrow by season | Show Josh Allen week by week</next>
 Make each one short, complete on its own with full names, answerable from this data, and about \
-something you noticed in the numbers, and favor ones that make a good chart. Skip the line when \
+something you noticed in the numbers, and favor ones that make a good chart, with a 2x2 \
+of two stats among them when it fits. Skip the line when \
 you're asking a question back."""
 NEXT = re.compile(r"\s*<next>(.*?)(?:</next>|$)\s*", re.S)
 CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "

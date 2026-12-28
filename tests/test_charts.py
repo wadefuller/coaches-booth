@@ -87,6 +87,15 @@ def test_a_2x2_places_every_row_and_shows_rates_as_percents():
     assert run("points(...args)", d) == [{"x": 65.6, "y": 9.043, "name": "Drake Maye", "tag": "Maye", "note": "NE, 10 games"}]
 
 
+def test_dots_from_a_query():
+    axes = {"x": {"col": "epa", "percent": False}, "y": {"col": "win_pct", "percent": True}}
+    d = {"columns": ["player", "epa", "win_pct"], "rows": [["Josh Allen", "0.198", "0.763"]], "grid": axes}
+    assert run("points(...args)", d) == [{"x": 0.198, "y": 76.3, "name": "Josh Allen", "tag": "Allen", "note": ""}]
+    d = {"columns": ["player", "season", "epa", "win_pct"], "grid": axes,
+         "rows": [["Josh Allen", "2023", "0.1", "0.6"], ["Josh Allen", "2024", "0.3", "0.8"]]}
+    assert [(p["name"], p["tag"]) for p in run("points(...args)", d)] == [("Josh Allen, 2023", "Allen ’23"), ("Josh Allen, 2024", "Allen ’24")]
+
+
 def rankable(cols, rows, asked=""):
     return run("rankable(...args)", cols, rows, asked)
 

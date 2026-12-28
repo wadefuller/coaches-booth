@@ -14,6 +14,7 @@ from __future__ import annotations
 import difflib
 import json
 import math
+import statistics
 import re
 
 from . import metrics, names, tools
@@ -110,6 +111,50 @@ def _player(wh: tools.Warehouse, name: str, position: str | None, fantasy: bool)
 GAMES = "Every game that season, as [week, value]: "
 # The line of a comparison that tells the page how to draw its 2x2.
 GRID = "2x2 chart: "
+
+
+_LABELS = {"epa": "EPA", "cpoe": "CPOE", "adot": "average target depth", "pct": "percentage", "yds": "yards",
+           "td": "touchdown", "tds": "touchdowns", "ppg": "points per game", "qb": "QB", "avg": "average"}
+
+
+def chart_query(wh: tools.Warehouse, query: str, x: str | None = None, y: str | None = None) -> str:
+    """run_sql, plus the line that has the page draw two of its columns as a 2x2.
+
+    `compare` covers one season and named metrics. This covers the rest: several
+    seasons at once, or a stat such as win percentage that only a query can count."""
+    out = wh.run_sql(query)
+    if not (x or y) or out.startswith("ERROR"):
+        return out
+    record = wh.log.records[-1]
+    cols = [str(c) for c in record.columns]
+    who = "player" if "player" in cols else "team"
+    problem = None
+    if x not in cols or y not in cols or x == y:
+        problem = f"chart_x and chart_y must be two different columns of the result: {', '.join(cols)}"
+    elif who not in cols:
+        problem = "name the column holding each dot's name `player` or `team`"
+    elif record.truncated:
+        problem = "too many rows; add a minimum so fewer qualify"
+    else:
+        rows = [r for r in record.rows if r[cols.index(x)] is not None and r[cols.index(y)] is not None]
+        if len(rows) < 4:
+            problem = f"only {len(rows)} rows have both stats; lower the minimum"
+    if problem is None:
+        try:
+            axes = [_query_axis(c, [float(r[cols.index(c)]) for r in rows]) for c in (x, y)]
+        except (TypeError, ValueError):
+            problem = "both columns must be plain numbers"
+    if problem:
+        return f"{out}\n\nNo chart was drawn: {problem}. Fix it and run it again."
+    return f"{out}\n\n{GRID}{json.dumps({'x': axes[0], 'y': axes[1], 'who': who + 's'})}"
+
+
+def _query_axis(col: str, vals: list[float]) -> dict:
+    words = col.lower().split("_")
+    # Rates come out of a query as fractions; the page shows them as percents.
+    percent = bool({"rate", "pct", "percentage", "percent", "share"} & set(words)) and max(map(abs, vals)) <= 1
+    return {"col": col, "name": " ".join(_LABELS.get(w, w) for w in words), "percent": percent,
+            "rate": any(v != int(v) for v in vals), "middle": statistics.median(vals)}
 
 
 def _run(wh: tools.Warehouse, sql: str, params: dict) -> tools.QueryRecord:

@@ -145,3 +145,28 @@ def test_a_2x2_of_team_results_works_in_plain_words(wh):
         assert [got["grid"][k]["name"] for k in "xy"] == ["points scored", "points allowed"]
     with pytest.raises(answers.BadRequest, match="kept for teams"):
         answers.compare(wh, "wins", "sacks", by="player")
+
+
+def test_a_query_can_draw_a_2x2(wh):
+    from coaches_booth.web import parse_result
+    sql = """SELECT s.player_display_name AS player, sum(s.passing_yards) AS yards, avg(g.team_won::INT) AS win_pct
+             FROM player_game_log s JOIN player_game_log g USING (player_id, game_id)
+             WHERE s.season BETWEEN 2021 AND 2024 AND s.season_type = 'REG' AND s.attempts > 10
+             GROUP BY 1 HAVING count(*) >= 40"""
+    got = parse_result(answers.chart_query(wh, sql, "yards", "win_pct"))
+    assert got["grid"]["who"] == "players" and len(got["rows"]) > 10
+    assert got["grid"]["y"]["percent"] and got["grid"]["y"]["name"] == "win percentage"
+    assert not got["grid"]["x"]["percent"]
+    assert got["grid"]["x"]["middle"] == sorted(float(r[1]) for r in got["rows"])[len(got["rows"]) // 2] or len(got["rows"]) % 2 == 0
+    assert answers.GRID not in answers.chart_query(wh, sql)
+
+
+@pytest.mark.parametrize("sql, x, y, why", [
+    ("SELECT 'a' AS player, 1 AS p, 2 AS q", "p", "nope", "two different columns"),
+    ("SELECT 'a' AS who, 1 AS p, 2 AS q", "p", "q", "`player` or `team`"),
+    ("SELECT 'a' AS player, 1 AS p, 2 AS q", "p", "q", "only 1 rows"),
+    ("SELECT 'a' AS player, 'x' AS p, 2 AS q FROM range(5)", "p", "q", "plain numbers"),
+    ("SELECT range AS player, 1 AS p, 2 AS q FROM range(500)", "p", "q", "too many rows")])
+def test_a_2x2_that_cant_be_drawn_says_why(wh, sql, x, y, why):
+    out = answers.chart_query(wh, sql, x, y)
+    assert why in out and answers.GRID not in out
