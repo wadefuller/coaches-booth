@@ -113,7 +113,7 @@ GAMES = "Every game that season, as [week, value]: "
 GRID = "2x2 chart: "
 
 
-_LABELS = {"epa": "EPA", "cpoe": "CPOE", "adot": "average target depth", "pct": "percentage", "yds": "yards",
+_LABELS = {"epa": "EPA", "rz": "red zone", "cpoe": "CPOE", "adot": "average target depth", "pct": "percentage", "yds": "yards",
            "td": "touchdown", "tds": "touchdowns", "ppg": "points per game", "qb": "QB", "avg": "average"}
 
 
@@ -381,6 +381,9 @@ SHORT_NAMES = {"average_pass_depth": "air yards per attempt", "average_depth_of_
                "red_zone_td_rate": "red zone touchdown rate", "starting_field_position": "average starting field position",
                "pass_rate_over_expected": "pass rate over expected", "no_huddle_rate": "no-huddle rate",
                "points_for": "points scored", "points_against": "points allowed"}
+# The season total that says most about a player's year, shown with each dot.
+MAIN_STAT = {"QB": "passing_yards", "RB": "rushing_yards", "WR/TE": "receiving_yards", "WR": "receiving_yards",
+             "TE": "receiving_yards"}
 OTHER_SIDE = 30  # a rate from the other side of a player's game, such as a QB's runs
 
 
@@ -441,11 +444,15 @@ def compare(
     params: dict = {"season": year, "stype": season_type}
     assumed = [f"{m.id} = {m.definition.rstrip('.')}" for m in (mx, my)]
 
+    # What's behind each dot, for the page's tooltip: {column: sql}.
+    behind = {m.volume: f"s.{m.volume}" for m in (mx, my) if m.volume and (by == "player" or m.volume in team_cols)}
     if by == "team":
+        if season_type == "REG":
+            behind["record"] = "concat(s.wins, '-', s.losses, CASE WHEN s.ties > 0 THEN concat('-', s.ties) END)"
         for m in (mx, my):
             if m.relation.startswith("fantasy_") or not m.columns <= team_cols:
                 raise BadRequest(f"{m.id} isn't kept for teams. Use by='player'.")
-        who, source = "teams", "SELECT canon_team(s.team) AS team, s.games, {x} AS x, {y} AS y FROM team_season_stats s"
+        who, source = "teams", "SELECT canon_team(s.team) AS team, s.games, {x} AS x, {y} AS y{more} FROM team_season_stats s"
         where = "s.season = $season AND s.season_type = $stype"
         head = "team"
     else:
@@ -468,6 +475,9 @@ def compare(
         params["floor"] = max(1, minimum if minimum is not None else math.ceil(floor * share))
         tests = [f"(s.{volume}) >= $floor"]
         unit = "tackles" if "tackles" in volume else volume
+        behind = {unit: f"(s.{volume})"} | behind
+        if key in MAIN_STAT:
+            behind[MAIN_STAT[key]] = f"s.{MAIN_STAT[key]}"
         assumed.append(f"{who} with at least {params['floor']} {unit}")
         for k, m in (("side_x", mx), ("side_y", my)):
             if m.volume and m.volume != volume and (k == "side_x" or m.volume != mx.volume):
@@ -478,7 +488,7 @@ def compare(
                 params["half"] = max(1, weeks // 2)
                 tests.append("f.games >= $half")
                 assumed.append(f"and at least {params['half']} games")
-        source = f"""SELECT s.player_display_name AS player, array_to_string(s.teams, '/') AS team, s.games, {{x}} AS x, {{y}} AS y
+        source = f"""SELECT s.player_display_name AS player, array_to_string(s.teams, '/') AS team, s.games, {{x}} AS x, {{y}} AS y{{more}}
     FROM player_season_stats s
     JOIN player_season_position p USING (player_id, season)
     LEFT JOIN (SELECT player_id, season, season_type, count(*) AS games, sum(points_{scoring}) AS points
@@ -501,15 +511,17 @@ def compare(
     if by == "player" and "tackles" in volume:
         cap = "ORDER BY both_ranks DESC, player LIMIT 100"
         assumed.append("at most the top 100 in the two stats combined")
+    behind = {k: v for k, v in behind.items() if k not in (mx.id, my.id)}
+    more = "".join(f", {v} AS {k}" for k, v in behind.items())
     record = _run(wh, f"""
 WITH base AS (
-    {source.format(**shown)}
+    {source.format(**shown, more=more)}
     WHERE {where}
 ), ranked AS (
     SELECT *, percent_rank() OVER (ORDER BY x) + percent_rank() OVER (ORDER BY y) AS both_ranks
     FROM base WHERE x IS NOT NULL AND y IS NOT NULL
 ), kept AS (SELECT * FROM ranked {cap}), mid AS (SELECT median(x) AS mx, median(y) AS my FROM kept)
-SELECT {head}, games, round(x::DOUBLE, 3) AS {mx.id}, round(y::DOUBLE, 3) AS {my.id},
+SELECT {head}, games, round(x::DOUBLE, 3) AS {mx.id}, round(y::DOUBLE, 3) AS {my.id}{"".join(f", {k}" for k in behind)},
        CASE WHEN x >= mx AND y >= my THEN 'high on both' WHEN x >= mx THEN 'high {mx.id} only'
             WHEN y >= my THEN 'high {my.id} only' ELSE 'low on both' END AS side
 FROM kept, mid

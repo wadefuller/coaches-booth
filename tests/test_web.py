@@ -2,8 +2,8 @@
 
 import http.client
 import json
-import re
 import os
+import re
 import stat
 import threading
 import time
@@ -234,3 +234,16 @@ def test_questions_to_ask_next_leave_the_answer():
     assert done["text"] == "Josh Allen has 25."
     # Cut off, or left out: still a clean answer.
     assert [e["type"] for e in web.translate(_stream({"type": "result", "result": "Hi.\n<next>", "session_id": "s"}))] == ["done"]
+
+
+def test_every_step_has_loading_lines():
+    """The steps both versions report each bring up their own lines, and every drawing named exists."""
+    page = web.PAGE.read_text()
+    block = lambda name, end: page.split(f"const {name} = ", 1)[1].split(end, 1)[0]  # noqa: E731
+    steps = re.findall(r'^  \[/(.+?)/, "(\w+)"', block("STEPS", "\n];"), re.M)
+    art = set(re.findall(r"^  (\w+): \[", block("ART", "\n};"), re.M))
+    named = set(re.findall(r'(?:/, |\[)"([a-z]+)", ', block("STEPS", "\nconst YEAR")))
+    assert len(named) > 8 and named <= art
+    for tool in ("leaders", "compare", "fantasy_finish", "streak", "list_tables", "resolve_player", "run_sql", "sql_guide"):
+        label = web.step_label(tool, {})
+        assert any(re.search(p, label) for p, _ in steps), label

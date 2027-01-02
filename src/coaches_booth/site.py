@@ -136,6 +136,7 @@ def _files(con) -> dict[str, object]:
     # -- team seasons
     have = {r[0] for r in con.execute("DESCRIBE team_season_stats").fetchall()}
     stats = [c for c in SEASON_STATS if c in have] + TEAM_STATS
+    stats += [c for c in ("wins", "losses", "ties") if c not in stats]
     rows = con.execute(f"SELECT canon_team(team), season, season_type, games, {', '.join(stats)} "
                        "FROM team_season_stats ORDER BY ALL").fetchall()
     cols = list(zip(*rows))

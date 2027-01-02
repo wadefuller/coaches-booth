@@ -115,7 +115,8 @@ into `passing_deep_attempts`; long runs gain 10+ (`rushing_10`).
 `compare` covers one season. For several seasons together, or a stat only a query can
 count such as win percentage, Claude passes `chart_x` and `chart_y` to `run_sql` and
 the page draws those two columns (`chart_query()` in `answers.py`). `PAGE_NOTE` tells
-it to pick a 2x2 whenever a question weighs two stats. The live version doesn't do these.
+it to pick a 2x2 whenever a question weighs two stats. Any other numbers in the result,
+such as attempts, starts or a record, show when a dot is touched. The live version doesn't do these.
 
 ```bash
 export ANTHROPIC_API_KEY=...                       # required for `ask` only

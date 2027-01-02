@@ -197,6 +197,8 @@ def build(run: Runner) -> list[Callable[..., str]]:
             chart_x: To have the result drawn as a 2x2, the result column that goes
                 across. Return everyone who qualifies, one row each (about 20 to 60),
                 in a column named player or team. Leave rates as fractions.
+                Add up to four columns with the counts behind the two stats, such as
+                games, starts, dropbacks or record: they show when a dot is touched.
             chart_y: The result column that goes up. Plot real values, never negated ones.
         """
         return run(lambda wh: answers.chart_query(wh, query, chart_x, chart_y))

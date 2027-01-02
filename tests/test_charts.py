@@ -84,13 +84,16 @@ def test_a_2x2_places_every_row_and_shows_rates_as_percents():
     d = {"columns": ["player", "team", "games", "completion_percentage", "average_pass_depth", "side"],
          "rows": [["Drake Maye", "NE", "10", "0.656", "9.043", "high on both"], ["Kyle Van Noy", "BAL", "9", "0.6", "NULL", ""]],
          "grid": {"x": {"col": "completion_percentage", "percent": True}, "y": {"col": "average_pass_depth", "percent": False}}}
-    assert run("points(...args)", d) == [{"x": 65.6, "y": 9.043, "name": "Drake Maye", "tag": "Maye", "note": "NE, 10 games"}]
+    assert run("points(...args)", d) == [{"x": 65.6, "y": 9.043, "name": "Drake Maye", "tag": "Maye", "note": "NE, 10 games", "more": []}]
 
 
 def test_dots_from_a_query():
     axes = {"x": {"col": "epa", "percent": False}, "y": {"col": "win_pct", "percent": True}}
     d = {"columns": ["player", "epa", "win_pct"], "rows": [["Josh Allen", "0.198", "0.763"]], "grid": axes}
-    assert run("points(...args)", d) == [{"x": 0.198, "y": 76.3, "name": "Josh Allen", "tag": "Allen", "note": ""}]
+    assert run("points(...args)", d) == [{"x": 0.198, "y": 76.3, "name": "Josh Allen", "tag": "Allen", "note": "", "more": []}]
+    d = {"columns": ["player", "epa", "win_pct", "starts", "record", "sack_rate"], "grid": axes,
+         "rows": [["Josh Allen", "0.198", "0.763", "80", "61-19", "0.041"]]}
+    assert run("points(...args)", d)[0]["more"] == [["Starts", "80"], ["Record", "61-19"], ["Sack rate", "4.1%"]]
     d = {"columns": ["player", "season", "epa", "win_pct"], "grid": axes,
          "rows": [["Josh Allen", "2023", "0.1", "0.6"], ["Josh Allen", "2024", "0.3", "0.8"]]}
     assert [(p["name"], p["tag"]) for p in run("points(...args)", d)] == [("Josh Allen, 2023", "Allen ’23"), ("Josh Allen, 2024", "Allen ’24")]

@@ -127,9 +127,9 @@ def step_label(tool: str, args: dict) -> str:
     return {
         "fantasy_finish": "Checking fantasy finishes",
         "streak": "Searching game logs for streaks",
-        "run_sql": "Digging through the stats",
-        "sql_guide": "Checking how the stats are kept",
-    }.get(tool, "Seeing what stats there are")
+        "run_sql": "Pulling the numbers",
+        "sql_guide": "Reading the stat definitions",
+    }.get(tool, "Checking what stats we have")
 
 
 def translate(lines: Iterable[str]) -> Iterator[dict]:

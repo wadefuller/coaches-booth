@@ -365,6 +365,7 @@ def test_2x2_charts_agree(ask, wh, question, kw):
     assert len(a) == len(b) > 20  # names can differ: a few are spelled two ways in the feed
     for p, q in zip(a, b):
         assert p == pytest.approx(q, abs=0.0011)
+    assert [c for c in full["columns"] if c != "side"] == live["columns"]
 
 
 def test_2x2_needs_two_known_stats_and_one_season(ask):

@@ -554,7 +554,10 @@ async function compare(P, q) {
     if (q.pos) throw new Stop(`${plural(ms.find(m => m.squad) || ms[0])} are kept for teams, so leave the position out.`, false);
     const t = await load("teams.json");
     for (const m of ms) if (m.fantasy || !m.cols.every(x => t.stats[x])) throw new Stop(`We don't have ${m.name} for teams here.`);
-    t.team.forEach((code, i) => { if (t.s[i] !== season || t.post[i] !== post) return; const [x, y] = ms.map(m => m.value(m.cols.map((k, n) => t.stats[k][i] ?? (m.blank && !n ? null : 0)))); if (x != null && y != null) rows.push({ team: code, games: t.g[i], x: round(x), y: round(y) }); });
+    t.team.forEach((code, i) => { if (t.s[i] !== season || t.post[i] !== post) return; const [x, y] = ms.map(m => m.value(m.cols.map((k, n) => t.stats[k][i] ?? (m.blank && !n ? null : 0)))); if (x == null || y == null) return;
+      const more = {}; for (const m of ms) { const k = m.volume != null && m.cols[m.volume]; if (k && t.stats[k] && !q.pair.includes(k)) more[k] = t.stats[k][i]; }
+      if (!post) more.record = [t.stats.wins[i], t.stats.losses[i], t.stats.ties[i]].filter((n, j) => j < 2 || n > 0).join("-");
+      rows.push({ team: code, games: t.g[i], x: round(x), y: round(y), more }); });
   } else {
     const known = [...kinds].filter(k => k !== "fantasy" && k !== "other"), key = q.pos || (kinds.has("both") || (kinds.has("RB") && kinds.has("WR/TE")) ? "RB" : known.length === 1 ? known[0] : "");
     if (!key) throw new Stop("For which position? Quarterbacks, running backs, receivers or tight ends?", false);
@@ -563,10 +566,13 @@ async function compare(P, q) {
     floor = Math.max(1, Math.ceil(min * share)); unit = need === "receptions" ? "catches" : need;
     const vs = await Promise.all(ms.map(m => values(c, m, scoring))), vol = await values(c, METRIC[need], scoring), side = m => Math.max(1, Math.ceil(Math.min(30, m.minimum) * share)), half = Math.max(1, Math.floor(weeks / 2));
     const extra = ms.map((m, i) => m.volume != null && m.cols[m.volume] !== need ? [vs[i].volume, UNITS[m.cols[m.volume]], side(m)] : null).filter(Boolean);
+    // What's behind each dot: the chances each rate is made of, then the year's main total.
+    const main = { QB: "passing_yards", RB: "rushing_yards", "WR/TE": "receiving_yards", WR: "receiving_yards", TE: "receiving_yards" }[key], total = main && await values(c, METRIC[main], scoring);
+    const behind = [[need, r => vol.at(r)], ...ms.map((m, i) => m.volume != null && [m.cols[m.volume], r => vs[i].volume[r]]), main && [main, r => total.at(r)]].filter(b => b && !q.pair.includes(b[0]));
     for (let r = 0; r < c.p.length; r++) {
       if (c.s[r] !== season || c.post[r] !== post || !spots.some(p => fitsPosition(c, r, p)) || !(vol.at(r) >= floor) || extra.some(([v, , need]) => v[r] < need) || (q.pair.includes("fantasy_ppg") && c.g[r] < half)) continue;
       const x = vs[0].at(r), y = vs[1].at(r); if (x == null || y == null) continue;
-      rows.push({ player: c.players[c.p[r]], team: c.teams[c.team[r]] || "", games: c.g[r], x: round(x), y: round(y) });
+      rows.push({ player: c.players[c.p[r]], team: c.teams[c.team[r]] || "", games: c.g[r], x: round(x), y: round(y), more: Object.fromEntries(behind.map(([k, at]) => [k, at(r)])) });
     }
     for (const say of new Set(extra.map(([, u, n]) => ` and ${n} ${u}`))) unit += say;
   }
@@ -590,7 +596,7 @@ async function compare(P, q) {
   // Two explanations can share a sentence; "lower is better" is unclear beside two stats.
   notes.push(...new Set(ms.flatMap(m => (EXPLAIN[m.id] || "").match(/[^.]+\.(?= |$)/g) || []).map(x => x.trim()).filter(x => x !== "Lower is better.")));
   const axis = i => ({ col: ms[i].id, name: names[i], percent: !!ms[i].pct, rate: (!!ms[i].rate && !ms[i].money) || ms[i].id === "fantasy_ppg", middle: mid[i] });
-  return { step: `Comparing ${names[0]} and ${names[1]}`, rows: both.map(({ x, y, ...r }) => ({ ...r, [ms[0].id]: x, [ms[1].id]: y })), grid: { x: axis(0), y: axis(1), who, season }, table: true,
+  return { step: `Comparing ${names[0]} and ${names[1]}`, rows: both.map(({ x, y, more, ...r }) => ({ ...r, [ms[0].id]: x, [ms[1].id]: y, ...more })), grid: { x: axis(0), y: axis(1), who, season }, table: true,
     assumed: [`${names[0]} and ${names[1]}`, who, ...(floor ? [`at least ${floor} ${unit}`] : []), post ? "playoffs" : "regular season", when.replace(/^in /, "")], text: [...out, notes.join(" ")].filter(Boolean).join("\n\n") };
 }
 const teamName = code => "the " + TEAMS[code][1];
